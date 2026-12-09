@@ -816,3 +816,107 @@ of implemented functionality.
 
 Keep this document synchronized with the
 actual implementation.
+
+
+## 20. Accepted Sprint 2 Contract Decisions
+
+Status: Accepted
+Decision Date: 2026-12-09
+
+This section aligns the API contracts with
+the accepted decisions in docs/DECISIONS.md.
+
+Where earlier proposed contracts conflict
+with this section, follow the accepted decisions.
+
+### Currency
+
+- Configured MVP currency: USD.
+- Verify existing product price semantics.
+- Do not silently reinterpret or convert prices.
+- Use Decimal for server-side calculations.
+- Store currency in order snapshots.
+
+### Payment
+
+Supported payment method:
+
+TEST_PAYMENT
+
+Supported payment statuses:
+
+- NOT_PAID
+- TEST_CONFIRMED
+
+Default status: NOT_PAID.
+
+All test payments must be clearly identified
+as simulations.
+
+### Canonical Product Model
+
+Use the existing single pack-size product model.
+
+Add the agreed is_active field through
+the coordinated migration.
+
+Do not introduce product variants.
+
+### Marketplace Access
+
+Existing product APIs require authenticated
+buyer access.
+
+Preserve existing JWT authentication.
+
+### Order Creation
+
+Endpoint:
+
+POST /buyer/orders
+
+Required header:
+
+Idempotency-Key
+
+Member 03 owns checkout frontend integration.
+Member 04 owns order creation backend logic.
+
+### Aggregate Order Status
+
+Evaluate fulfillment statuses in this order:
+
+1. All cancelled: CANCELLED
+2. All delivered: DELIVERED
+3. All terminal, with delivered and cancelled:
+   PARTIALLY_CANCELLED
+4. All pending: PENDING
+5. All confirmed: CONFIRMED
+6. All non-cancelled shipped or delivered: SHIPPED
+7. Any other valid combination: PROCESSING
+
+An order must contain at least one fulfillment.
+
+### Data Integrity
+
+- Calculate prices on the backend.
+- Deduct stock during successful order creation.
+- Do not reserve stock during cart operations.
+- Restore stock exactly once on valid cancellation.
+- Prevent duplicate order creation.
+- Enforce buyer and seller resource ownership.
+
+### Integration Mode
+
+Use VITE_DATA_MODE=api for final integration.
+
+Never silently substitute mock data when
+actual backend requests fail.
+
+### Decision Authority
+
+Follow docs/DECISIONS.md for accepted
+architecture decisions.
+
+Report any remaining contract conflicts
+before implementing affected functionality.
