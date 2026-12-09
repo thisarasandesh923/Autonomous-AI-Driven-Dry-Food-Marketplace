@@ -119,9 +119,13 @@ Verify:
 - Description validation.
 - Category validation.
 - Pack size validation.
+- Required origin: trimmed, non-empty text, maximum 100 characters.
 - Positive product price.
 - Non-negative stock quantity.
 - Optional image URL validation.
+
+The existing create schema also accepts nullable ingredients, allergens,
+packaging, shelf life, and storage instructions.
 
 The seller_id must be obtained from the
 authenticated account.
@@ -171,6 +175,9 @@ Requirements:
 - Preserve product ID and seller ownership.
 - Coordinate stock changes with order transactions.
 - Use compatible database row locking.
+- Coordinate the stock-write contract before implementation: a lock
+  alone cannot prevent a stale absolute quantity from overwriting an
+  order deduction or cancellation restoration.
 - Return the updated product.
 
 Do not allow product ownership transfer.
@@ -297,6 +304,7 @@ Form fields:
 - Pack size.
 - Price.
 - Stock quantity.
+- Origin (required).
 - Image URL, if supported.
 
 Requirements:
@@ -403,13 +411,11 @@ Do not overwrite another member's changes.
 
 ### Member 02 - Buyer Marketplace
 
-Provide the agreed canonical product schema.
-
-Ensure products created by sellers can
-be retrieved through the buyer catalogue.
-
-Inactive products must be handled according
-to the shared API contract.
+Use the flat ProductRead contract, including required origin. Product
+details add seller summary data. Preserve buyer-only JWT access. Once
+availability is implemented, exclude inactive products from discovery
+and treat active zero-stock products separately from inactive ones.
+Coordinate the visibility and stock-filter behavior with Member 02.
 
 ### Member 03 - Cart and Checkout
 
@@ -422,6 +428,12 @@ Provide accurate:
 
 Cart validation must use actual product records.
 
+Coordinate how an existing cart line behaves after deactivation or a
+price or stock change. Cart does not reserve inventory. Revalidate
+availability, server-side price and stock at checkout; do not trust a
+stale cart amount or quantity. Coordinate a common product locking order
+and transaction boundary for checkout and seller inventory writes.
+
 ### Member 04 - Order Management
 
 Coordinate:
@@ -430,6 +442,11 @@ Coordinate:
 - Stock deduction.
 - Cancellation stock restoration.
 - Historical product preservation.
+
+Deduct stock during successful order creation and restore it exactly
+once on valid cancellation, using compatible transactional stock
+writes. Preserve historical order snapshots and product references
+when products are edited or deactivated; do not hard-delete products.
 
 Do not implement duplicate order logic.
 

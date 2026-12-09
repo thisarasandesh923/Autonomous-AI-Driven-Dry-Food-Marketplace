@@ -129,6 +129,7 @@ Illustrative request:
   "pack_size": "250g",
   "price": "12.50",
   "stock_quantity": 50,
+  "origin": "Sri Lanka",
   "image_url": null
 }
 
@@ -139,8 +140,15 @@ HTTP 201 Created
 Return the created product using the existing
 ProductRead schema.
 
-Required and optional fields must follow the
-actual ProductCreate schema.
+Required fields: `name`, `description`, `category`, `pack_size`,
+`price`, `stock_quantity`, and `origin`. Origin is trimmed, non-empty
+text of at most 100 characters. Optional nullable fields: `image_url`,
+`ingredients`, `allergens`, `packaging`, `shelf_life`, and
+`storage_instructions`.
+
+`ProductCreate` rejects extra fields. The flat `ProductRead` response
+adds `id` and `seller_id` and serializes the decimal `price` as a JSON
+string. It does not include currency, variants, or `is_active`.
 
 The seller_id must come from the authenticated
 seller account, not the request body.
@@ -175,6 +183,9 @@ Role: seller
 
 Return products owned by the authenticated seller.
 
+Team coordination required before implementation: confirm item fields
+(including when `is_active` is exposed), pagination, filters, and sort order.
+
 Proposed response:
 
 {
@@ -201,6 +212,14 @@ Return the updated product.
 
 Only the product owner may update the product.
 
+Team coordination required before implementation: agree on editable
+fields (including whether origin and optional metadata can be edited),
+omitted versus explicit null fields, empty payload behavior, response
+fields, and the missing/not-owned error policy. The absolute stock value
+shown above is illustrative only: agree on a stale-write guard or a
+separate atomic adjustment contract. A row lock alone does not prevent
+an old form value from overwriting a completed deduction or restoration.
+
 ### Update Product Availability
 
 PATCH /seller/products/{product_id}/availability
@@ -217,6 +236,10 @@ Request:
 
 Availability changes require a coordinated
 database schema migration.
+
+Team coordination required before implementation: confirm strict boolean
+validation, success status and response body, missing/not-owned errors,
+and behavior for repeated requests and existing cart items.
 
 Do not permanently delete products referenced
 by shopping carts or historical orders.
@@ -269,8 +292,10 @@ Response structure:
 
 Products must follow the agreed ProductRead schema.
 
-Apply active-product filtering when the
-availability migration is implemented.
+Today, omitting `in_stock` returns both positive- and zero-stock
+products; `true` selects positive stock and `false` selects zero stock.
+Stock level is not an activation flag. Coordinate active-product
+filtering for both catalogue endpoints after the availability migration.
 
 ### Product Details
 
@@ -292,7 +317,13 @@ Illustrative response:
   "pack_size": "250g",
   "price": "12.50",
   "stock_quantity": 50,
+  "origin": "Sri Lanka",
   "image_url": null,
+  "ingredients": null,
+  "allergens": null,
+  "packaging": null,
+  "shelf_life": null,
+  "storage_instructions": null,
   "seller_id": 2,
   "seller": {
     "id": 2,
@@ -808,8 +839,9 @@ repository baseline.
 New endpoints and order contracts are proposed
 Sprint 2 development agreements.
 
-The team must confirm currency, payment method,
-database schema and aggregate order rules.
+Follow the accepted decisions below. Confirm open implementation
+details, including the denomination of existing product amounts, with
+the team before changing shared contracts.
 
 Examples are illustrative and are not evidence
 of implemented functionality.

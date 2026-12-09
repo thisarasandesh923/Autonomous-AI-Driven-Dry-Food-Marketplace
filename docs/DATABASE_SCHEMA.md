@@ -86,9 +86,15 @@ Existing conceptual fields:
 | description | Product description |
 | category | Product category |
 | pack_size | Package size |
-| price | Product price |
-| stock_quantity | Available stock |
-| image_url | Optional product image |
+| price | Required positive NUMERIC(12, 2) amount; no product currency column |
+| stock_quantity | Required non-negative integer stock |
+| image_url | Optional image URL, VARCHAR(2048) |
+| origin | Required product origin, VARCHAR(100); the API requires non-empty trimmed text |
+| ingredients | Optional ingredient text |
+| allergens | Optional allergen text |
+| packaging | Optional packaging text |
+| shelf_life | Optional shelf-life text, VARCHAR(100) |
+| storage_instructions | Optional storage instructions text |
 
 Proposed additional field:
 
@@ -348,8 +354,9 @@ Currency decision:
 The existing product schema does not provide
 a confirmed currency field.
 
-The team must agree on one MVP currency
-before integrating checkout.
+USD is the accepted MVP currency target. Existing product amounts have
+no stored currency label; verify their denomination before applying the
+USD configuration to existing prices.
 
 Do not assume LKR, USD or GBP based only on
 the product price or demonstration interface.
