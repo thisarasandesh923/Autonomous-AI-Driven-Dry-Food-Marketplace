@@ -8,7 +8,11 @@ export class ApiError extends Error {
     this.fields = fields
   }
 }
-async function request(method, path, { body, token, signal } = {}) {
+async function request(
+  method,
+  path,
+  { body, token, signal, fieldAliases = { name: 'fullName' } } = {},
+) {
   let response
   try {
     response = await fetch(`${baseUrl}${path}`, {
@@ -28,23 +32,34 @@ async function request(method, path, { body, token, signal } = {}) {
       'Unable to reach DryLeaf. Check your connection and try again.',
     )
   }
-  const data = await response.json().catch(() => null)
+  const data = await response.json().catch((error) => {
+    if (error.name === 'AbortError') throw error
+    return null
+  })
   if (!response.ok) {
     const fields = {}
+    let bodyError
     if (Array.isArray(data?.detail))
       for (const item of data.detail) {
-        const field = item.loc?.at(-1)
-        fields[field === 'name' ? 'fullName' : field] = item.msg
+        const [, field] = item.loc || []
+        if (item.loc?.[0] !== 'body' || !field) {
+          bodyError ??= item.msg
+          continue
+        }
+        fields[
+          Object.hasOwn(fieldAliases, field) ? fieldAliases[field] : field
+        ] = item.msg
       }
     throw new ApiError(
       response.status,
       typeof data?.detail === 'string'
         ? data.detail
-        : response.status === 422
-          ? 'Please check the highlighted fields.'
-          : response.status === 403
-            ? 'Access denied.'
-            : 'The request could not be completed. Please try again.',
+        : bodyError ||
+            (response.status === 422
+              ? 'Please check the highlighted fields.'
+              : response.status === 403
+                ? 'Access denied.'
+                : 'The request could not be completed. Please try again.'),
       fields,
     )
   }
@@ -53,4 +68,5 @@ async function request(method, path, { body, token, signal } = {}) {
 export const api = {
   get: (path, options) => request('GET', path, options),
   post: (path, body, options) => request('POST', path, { ...options, body }),
+  patch: (path, body, options) => request('PATCH', path, { ...options, body }),
 }

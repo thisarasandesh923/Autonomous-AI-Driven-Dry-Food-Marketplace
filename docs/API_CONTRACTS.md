@@ -129,6 +129,7 @@ Illustrative request:
   "pack_size": "250g",
   "price": "12.50",
   "stock_quantity": 50,
+  "origin": "Sri Lanka",
   "image_url": null
 }
 
@@ -139,8 +140,16 @@ HTTP 201 Created
 Return the created product using the existing
 ProductRead schema.
 
-Required and optional fields must follow the
-actual ProductCreate schema.
+Required fields: `name`, `description`, `category`, `pack_size`,
+`price`, `stock_quantity`, and `origin`. Origin is trimmed, non-empty
+text of at most 100 characters. Optional nullable fields: `image_url`,
+`ingredients`, `allergens`, `packaging`, `shelf_life`, and
+`storage_instructions`.
+
+`ProductCreate` rejects extra fields, including `is_active`. The flat
+`ProductRead` response adds `id`, `seller_id`, and boolean `is_active`,
+and serializes the decimal `price` as a JSON string. New products are
+active by default. Currency and variants are not part of this response.
 
 The seller_id must come from the authenticated
 seller account, not the request body.
@@ -169,13 +178,12 @@ approval status or AI forecasts.
 
 GET /seller/products
 
-Status: Proposed.
+Status: Implemented. Requires a seller bearer JWT.
 
-Role: seller
-
-Return products owned by the authenticated seller.
-
-Proposed response:
+HTTP 200 returns all products owned by the authenticated seller, ordered
+by descending product ID. Items use the flat `ProductRead` schema, including
+`is_active`; both active and inactive products are returned. No filtering
+or pagination is applied. Empty inventory:
 
 {
   "items": [],
@@ -186,28 +194,32 @@ Proposed response:
 
 PATCH /seller/products/{product_id}
 
-Status: Proposed.
-
-Role: seller
+Status: Implemented. Requires a seller bearer JWT and product ownership.
 
 Example request:
 
 {
   "price": "13.50",
-  "stock_quantity": 45
+  "origin": "Matale"
 }
 
-Return the updated product.
+HTTP 200 returns the updated flat `ProductRead`. Editable fields are
+`name`, `description`, `category`, `price`, `pack_size`, `image_url`,
+`origin`, `ingredients`, `allergens`, `packaging`, `shelf_life`, and
+`storage_instructions`. Supplied values use the same validation as
+creation. Omitted fields are not changed. Null clears only
+`image_url`, `ingredients`, `allergens`, `packaging`, `shelf_life`,
+or `storage_instructions`.
 
-Only the product owner may update the product.
+Empty payloads and unlisted fields (including `id`, `seller_id`,
+`stock_quantity`, and `is_active`) are rejected. The database update
+writes only the supplied metadata columns, not a stock snapshot.
 
 ### Update Product Availability
 
 PATCH /seller/products/{product_id}/availability
 
-Status: Proposed.
-
-Role: seller
+Status: Implemented. Requires a seller bearer JWT and product ownership.
 
 Request:
 
@@ -215,11 +227,28 @@ Request:
   "is_active": false
 }
 
-Availability changes require a coordinated
-database schema migration.
+HTTP 200 returns the updated flat `ProductRead`. `is_active` is required
+and must be a JSON boolean; additional fields are rejected. Sending the
+same state again is safe. The endpoint changes only the availability flag
+and does not delete the product, alter price or stock, or remove references.
 
-Do not permanently delete products referenced
-by shopping carts or historical orders.
+### Seller Product Errors and Integration
+
+- **401:** Missing or invalid bearer authentication.
+- **403:** Authenticated account is not a seller.
+- **404:** PATCH target is missing or not owned by the authenticated seller;
+  both return the same error.
+- **422:** Invalid request payload or path parameter.
+
+Stock adjustments are deferred until Members 03 and 04 agree on atomic
+adjustments, duplicate request prevention, and compatibility with order
+deductions and cancellation restoration. No inventory conflict response
+is implemented for these endpoints.
+
+Member 02 must coordinate buyer filtering for inactive products. Member 03
+must coordinate cart presentation and checkout revalidation for inactive
+products, price changes, and reduced stock. Preserve order references and
+purchase-time snapshots with Member 04.
 
 ## 6. Buyer Catalogue APIs
 
@@ -269,8 +298,11 @@ Response structure:
 
 Products must follow the agreed ProductRead schema.
 
-Apply active-product filtering when the
-availability migration is implemented.
+Today, omitting `in_stock` returns both positive- and zero-stock
+products; `true` selects positive stock and `false` selects zero stock.
+Stock level is not an activation flag. The response exposes `is_active`,
+but the catalogue does not yet filter on it. Coordinate that change
+for both catalogue endpoints with Member 02.
 
 ### Product Details
 
@@ -292,7 +324,14 @@ Illustrative response:
   "pack_size": "250g",
   "price": "12.50",
   "stock_quantity": 50,
+  "origin": "Sri Lanka",
   "image_url": null,
+  "ingredients": null,
+  "allergens": null,
+  "packaging": null,
+  "shelf_life": null,
+  "storage_instructions": null,
+  "is_active": true,
   "seller_id": 2,
   "seller": {
     "id": 2,
@@ -808,8 +847,9 @@ repository baseline.
 New endpoints and order contracts are proposed
 Sprint 2 development agreements.
 
-The team must confirm currency, payment method,
-database schema and aggregate order rules.
+Follow the accepted decisions below. Confirm open implementation
+details, including the denomination of existing product amounts, with
+the team before changing shared contracts.
 
 Examples are illustrative and are not evidence
 of implemented functionality.

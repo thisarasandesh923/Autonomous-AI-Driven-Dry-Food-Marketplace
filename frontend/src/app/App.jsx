@@ -6,6 +6,8 @@ import { DashboardPage } from '../pages/DashboardPage'
 import { CataloguePage } from '../pages/buyer/CataloguePage'
 import { ProductDetailsPage } from '../pages/buyer/ProductDetailsPage'
 import { SellerDashboardPage } from '../pages/seller/SellerDashboardPage'
+import { SellerProductsPage } from '../pages/seller/SellerProductsPage'
+import { SellerProductFormPage } from '../pages/seller/SellerProductFormPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { AuthProvider } from '../features/auth/AuthProvider'
 import { dashboardPath, useAuth } from '../features/auth/AuthContext'
@@ -24,8 +26,13 @@ function Routes() {
   const [registered, setRegistered] = useState(false)
   const publicProduct = path === '/products' || /^\/products\/[^/]+$/.test(path)
   const authPage = ['/', '/login', '/register'].includes(path)
+  const editProduct = /^\/seller\/products\/([1-9]\d*)\/edit$/.exec(path)
+  const sellerProductPage =
+    path === '/seller/products' ||
+    path === '/seller/products/new' ||
+    editProduct
   const protectedRole =
-    path === '/seller/dashboard'
+    path === '/seller/dashboard' || sellerProductPage
       ? 'seller'
       : path === '/buyer/dashboard'
         ? 'buyer'
@@ -61,6 +68,15 @@ function Routes() {
       </>
     )
   if (redirect) return <p role="status">Redirecting…</p>
+  if (path === '/seller/products')
+    return <SellerProductsPage key={auth.user.id} />
+  if (sellerProductPage)
+    return (
+      <SellerProductFormPage
+        key={`${auth.user.id}:${path}`}
+        productId={editProduct?.[1]}
+      />
+    )
   if (protectedRole === 'seller') return <SellerDashboardPage />
   if (protectedRole === 'buyer') return <DashboardPage />
   if (path === '/register')

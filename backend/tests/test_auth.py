@@ -65,3 +65,23 @@ def test_invalid_sessions_validation_and_cors(client):
         response = api.options('/auth/login', headers={'Origin': origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type,authorization'})
         assert response.status_code == 200
         assert response.headers['access-control-allow-origin'] == origin
+def test_seller_patch_preflight_respects_origin_and_header_allowlists(client):
+    api, _ = client
+    path = "/seller/products/1/availability"
+    headers = {
+        "Origin": "http://127.0.0.1:5173",
+        "Access-Control-Request-Method": "PATCH",
+        "Access-Control-Request-Headers": "content-type,authorization",
+    }
+    allowed = api.options(path, headers=headers)
+    assert allowed.status_code == 200
+    assert allowed.headers["access-control-allow-origin"] == headers["Origin"]
+    assert "PATCH" in allowed.headers["access-control-allow-methods"]
+    rejected_origin = api.options(path, headers={**headers, "Origin": "https://example.invalid"})
+    assert rejected_origin.status_code == 400
+    assert "access-control-allow-origin" not in rejected_origin.headers
+    for override in (
+        {"Access-Control-Request-Method": "DELETE"},
+        {"Access-Control-Request-Headers": "x-unapproved"},
+    ):
+        assert api.options(path, headers={**headers, **override}).status_code == 400

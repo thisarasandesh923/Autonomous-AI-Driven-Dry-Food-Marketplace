@@ -34,3 +34,42 @@ it('reports network failures', async () => {
     message: expect.stringContaining('Unable to reach DryLeaf'),
   })
 })
+
+it('sends PATCH JSON and handles an empty successful response', async () => {
+  const fetch = vi.fn(async () => new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', fetch)
+  const { signal } = new AbortController()
+  await expect(
+    api.patch(
+      '/seller/products/1',
+      { price: '12.50' },
+      { signal, token: 'test-token' },
+    ),
+  ).resolves.toBeNull()
+  expect(fetch).toHaveBeenCalledWith(
+    expect.stringContaining('/seller/products/1'),
+    expect.objectContaining({
+      method: 'PATCH',
+      signal,
+      body: '{"price":"12.50"}',
+      headers: expect.objectContaining({
+        Authorization: 'Bearer test-token',
+        'Content-Type': 'application/json',
+      }),
+    }),
+  )
+})
+
+it('does not swallow an aborted response body', async () => {
+  const abort = new DOMException('Aborted', 'AbortError')
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({
+      ok: true,
+      json: async () => {
+        throw abort
+      },
+    })),
+  )
+  await expect(api.patch('/seller/products/1', {})).rejects.toBe(abort)
+})

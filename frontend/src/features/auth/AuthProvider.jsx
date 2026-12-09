@@ -80,18 +80,29 @@ export function AuthProvider({ children }) {
     setToken(result.access_token)
     return current
   }
-  const get = useCallback(
-    async (path, options) => {
+  const request = useCallback(
+    async (method, path, { body, ...options } = {}) => {
       const sessionToken = activeToken.current
+      const authenticated = { ...options, token: sessionToken }
       try {
-        return await api.get(path, { ...options, token: sessionToken })
+        return await (method === 'GET'
+          ? api.get(path, authenticated)
+          : api[method.toLowerCase()](path, body, authenticated))
       } catch (failure) {
-        if (failure.status === 401 && activeToken.current === sessionToken)
+        if (
+          failure.status === 401 &&
+          sessionToken &&
+          activeToken.current === sessionToken
+        )
           logout()
         throw failure
       }
     },
     [logout],
+  )
+  const get = useCallback(
+    (path, options) => request('GET', path, options),
+    [request],
   )
   return (
     <AuthContext.Provider
@@ -103,6 +114,7 @@ export function AuthProvider({ children }) {
         login,
         logout,
         get,
+        request,
         retry: () => {
           setLoading(true)
           restore(token)
