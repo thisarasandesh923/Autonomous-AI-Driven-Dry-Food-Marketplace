@@ -234,3 +234,23 @@ Include:
 - Suggested commit message
 
 Do not repeat unchanged project context.
+
+## 16. Architecture Decision Authority
+
+Read docs/DECISIONS.md before implementing
+any assigned Sprint 2 functionality.
+
+Only accepted architecture decisions are
+authoritative for implementation.
+
+Accepted decisions take precedence over
+conflicting proposed planning decisions.
+
+Read only the relevant documentation sections
+and assigned task files to minimize context usage.
+
+Do not introduce independent architecture
+decisions without team approval.
+
+Report any conflicting instructions before
+modifying source code.
