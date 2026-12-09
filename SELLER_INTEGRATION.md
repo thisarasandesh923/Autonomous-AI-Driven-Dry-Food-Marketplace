@@ -103,7 +103,104 @@ npm run test:e2e -- seller-integration.spec.js auth-integration.spec.js
 
 The older `marketplace.spec.js` suite expects a different seeded catalogue and
 variant contract. It is not the integration suite for the current backend.
-Real PostgreSQL connectivity and production data still need deployment verification.
+
+## PostgreSQL full-stack verification (Windows)
+
+From `backend/`, with the existing dedicated Stage 03 cluster stopped,
+PostgreSQL 17.11 installed, backend/frontend dependencies installed, and
+Edge available:
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = 'msedge'
+.\.venv\Scripts\python.exe tests/postgres_fullstack.py --pg-bin 'D:\postgresql\bin' --check-overrides
+```
+
+The runner prompts for the Stage 03 role password without echoing it.
+On the original Windows user account, the Stage 03 DPAPI credential can
+instead be supplied for this process:
+
+```powershell
+$secure = Get-Content -LiteralPath '.venv/dryleaf-stage03-pg17/admin-password.dpapi' | ConvertTo-SecureString
+$env:DRYLEAF_STAGE06_DB_PASSWORD = [PSCredential]::new('local', $secure).GetNetworkCredential().Password
+try {
+  .\.venv\Scripts\python.exe tests/postgres_fullstack.py --pg-bin 'D:\postgresql\bin' --check-overrides
+} finally {
+  Remove-Item Env:DRYLEAF_STAGE06_DB_PASSWORD -ErrorAction SilentlyContinue
+}
+```
+
+The runner verifies the cluster and SCRAM, creates a new
+`dryleaf_stage06_fullstack` database (or a unique suffixed name if it exists),
+creates the baseline `users` table, and applies migrations 001 and 002.
+It checks the real FastAPI database connection before running Playwright
+against Vite on `127.0.0.1:55173` and FastAPI on `127.0.0.1:8000`.
+The runner strips inherited libpq defaults before connecting and pins
+both the hostname and numeric address to loopback. FastAPI and browser
+subprocesses get an allowlisted tool environment and explicit test database
+settings; backend dotenv loading must be disabled. `--check-overrides`
+seeds conflicting connection settings and monitors a temporary TCP-only
+listener at `127.0.0.2:55432` throughout initialization and the real browser
+workflow. The run fails if any connection reaches that listener.
+The Stage 06 cases use no mocked responses or demo product data. The
+reused dashboard regression still injects one error response to test its
+retry UI. The runner shuts down its servers and cluster without removing
+any database. Screenshots are under ignored
+`frontend/test-results/postgres-stage06/<database>`.
+
+### Manual evaluation
+
+Use the preserved database name printed by the runner. From `backend/`
+in a PowerShell terminal, confirm the cluster is stopped, port 55432 is
+free, and its `listen_addresses` and `port` settings are `127.0.0.1` and
+`55432` before starting it:
+
+```powershell
+$pg = 'D:\postgresql\bin'
+$cluster = (Resolve-Path '.venv/dryleaf-stage03-pg17/data').Path
+& "$pg\postgres.exe" -D $cluster -C listen_addresses
+& "$pg\postgres.exe" -D $cluster -C port
+Get-NetTCPConnection -State Listen | Where-Object LocalPort -In 55432,8000,55173
+& "$pg\pg_ctl.exe" -D $cluster -l "$cluster\..\evaluation.log" -w start
+
+Get-ChildItem Env:PG* | ForEach-Object { Remove-Item -LiteralPath "Env:$($_.Name)" }
+$env:PGHOSTADDR = '127.0.0.1'
+$env:PYTHON_DOTENV_DISABLED = '1'
+$env:DB_HOST = '127.0.0.1'
+$env:DB_PORT = '55432'
+$env:DB_NAME = 'dryleaf_stage06_fullstack' # Use the verified exact name if suffixed.
+$env:DB_USER = 'dryleaf_stage03_local'
+$secure = Get-Content -LiteralPath '.venv/dryleaf-stage03-pg17/admin-password.dpapi' | ConvertTo-SecureString
+$env:DB_PASSWORD = [PSCredential]::new('local', $secure).GetNetworkCredential().Password
+$env:JWT_SECRET_KEY = .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
+$env:CORS_ORIGINS = 'http://127.0.0.1:55173'
+try {
+  .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+} finally {
+  Remove-Item Env:DB_PASSWORD, Env:JWT_SECRET_KEY -ErrorAction SilentlyContinue
+}
+```
+
+In a separate terminal, confirm `/db-check` reports that database before
+opening the app. If using a new database rather than a runner-prepared
+one, verify its identity, create `users` from the existing model, and
+apply 001 then 002 before starting FastAPI. Do not reapply migrations
+to an already initialized database.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/db-check
+# From frontend/
+$env:VITE_DATA_MODE = 'api'
+$env:VITE_API_URL = 'http://127.0.0.1:8000'
+npm run dev -- --port 55173 --strictPort
+```
+
+Open `http://127.0.0.1:55173/register`, register a synthetic seller, and
+sign in. In **My Products**, add a product with origin, decimal price, and
+initial stock. Edit its name or price (stock remains read-only), then
+deactivate and reactivate it while it stays in the list. Stop Vite and
+FastAPI with Ctrl+C in their respective terminals, then run
+`& "$pg\pg_ctl.exe" -D $cluster -w stop` in the backend terminal.
+Do not stop or change the Windows PostgreSQL service.
 
 ## Cross-member handoff
 
