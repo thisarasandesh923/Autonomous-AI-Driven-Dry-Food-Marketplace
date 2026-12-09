@@ -326,15 +326,20 @@ Do not claim unexecuted tests passed.
 
 ## 18. Decision Status
 
-Status: Proposed for team approval.
+Status: Accepted
 
-After approval, update this status to Accepted.
+Approval Date: 2026-12-09
 
-Synchronize conflicting API, database and
-business workflow documentation.
+Approved by: All four DryLeaf development team members.
 
-Do not begin parallel implementation until
-shared decisions are accepted.
+The shared Sprint 2 architecture decisions
+have been accepted by the development team.
 
-Any later architecture change requires
+All members must follow these decisions
+during implementation.
+
+Accepted decisions take precedence over
+conflicting proposed planning decisions.
+
+Any future architecture change requires
 team agreement and documentation updates.
