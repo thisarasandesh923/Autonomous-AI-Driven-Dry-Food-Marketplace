@@ -723,3 +723,128 @@ Follow AGENTS.md, BUSINESS_WORKFLOW.md and
 API_CONTRACTS.md.
 
 Keep all shared documentation synchronized.
+
+
+## 25. Accepted Sprint 2 Database Decisions
+
+Status: Accepted
+Decision Date: 2026-12-09
+
+This section aligns the database implementation
+with the accepted architecture decisions.
+
+### Currency Configuration
+
+- Configured MVP currency: USD.
+- Verify existing product price semantics.
+- Do not silently reinterpret existing prices.
+- Use PostgreSQL NUMERIC and Python Decimal.
+- Preserve purchase-time prices and currency.
+
+### Payment Configuration
+
+Supported payment method:
+
+TEST_PAYMENT
+
+Supported payment statuses:
+
+- NOT_PAID
+- TEST_CONFIRMED
+
+Default payment status: NOT_PAID.
+
+All payment simulations must be clearly labelled.
+Do not store actual card information.
+
+### Product Availability
+
+Extend the existing product model with:
+
+is_active BOOLEAN NOT NULL DEFAULT TRUE
+
+Preserve existing product records.
+
+Member 01 owns the product availability migration.
+
+### Order Architecture
+
+Use the following tables:
+
+- orders
+- order_fulfillments
+- order_items
+
+Member 04 owns order models and migrations.
+
+Preserve existing users, products and cart_items
+tables and relationships.
+
+### Migration Sequence
+
+002_add_product_availability.sql
+Owner: Member 01
+
+003_create_orders_and_fulfillments.sql
+Owner: Member 04
+
+Verify migration numbers before implementation.
+Do not modify existing historical migrations.
+
+### Transaction and Locking Protocol
+
+For cart mutations and checkout:
+
+1. Lock the authenticated buyer account row.
+2. Lock relevant product rows in ascending ID order.
+3. Lock relevant cart item rows.
+
+Coordinate compatible locking across modules.
+
+Order creation must atomically create orders,
+deduct stock and clear purchased cart items.
+
+Failed transactions must preserve existing data.
+
+### Inventory Rules
+
+- Cart operations do not reserve stock.
+- Successful orders deduct stock.
+- Valid cancellations restore stock exactly once.
+- Negative inventory is prohibited.
+- Duplicate orders must be prevented.
+
+### Aggregate Order Status
+
+Evaluate fulfillment statuses in this order:
+
+1. All cancelled: CANCELLED
+2. All delivered: DELIVERED
+3. All terminal with delivered and cancelled:
+   PARTIALLY_CANCELLED
+4. All pending: PENDING
+5. All confirmed: CONFIRMED
+6. All non-cancelled shipped or delivered: SHIPPED
+7. Any other valid combination: PROCESSING
+
+An order must contain at least one fulfillment.
+
+### Database Safety
+
+- Use isolated databases for development tests.
+- Preserve existing database records.
+- Never reset shared or production databases.
+- Verify PostgreSQL migrations and concurrency.
+- Never commit database credentials.
+- Report actual test results and limitations.
+
+### Decision Authority
+
+Follow the accepted decisions in docs/DECISIONS.md
+and the synchronized docs/API_CONTRACTS.md.
+
+Report unresolved conflicts before implementing
+affected functionality.
+
+These accepted decisions define the target schema
+and do not indicate completed database migrations.
