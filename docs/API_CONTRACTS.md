@@ -178,16 +178,12 @@ approval status or AI forecasts.
 
 GET /seller/products
 
-Status: Proposed.
+Status: Implemented. Requires a seller bearer JWT.
 
-Role: seller
-
-Return products owned by the authenticated seller.
-
-Team coordination required before implementation: confirm the item
-schema, pagination, filters, and sort order.
-
-Proposed response:
+HTTP 200 returns all products owned by the authenticated seller, ordered
+by descending product ID. Items use the flat `ProductRead` schema, including
+`is_active`; both active and inactive products are returned. No filtering
+or pagination is applied. Empty inventory:
 
 {
   "items": [],
@@ -198,36 +194,32 @@ Proposed response:
 
 PATCH /seller/products/{product_id}
 
-Status: Proposed.
-
-Role: seller
+Status: Implemented. Requires a seller bearer JWT and product ownership.
 
 Example request:
 
 {
   "price": "13.50",
-  "stock_quantity": 45
+  "origin": "Matale"
 }
 
-Return the updated product.
+HTTP 200 returns the updated flat `ProductRead`. Editable fields are
+`name`, `description`, `category`, `price`, `pack_size`, `image_url`,
+`origin`, `ingredients`, `allergens`, `packaging`, `shelf_life`, and
+`storage_instructions`. Supplied values use the same validation as
+creation. Omitted fields are not changed. Null clears only
+`image_url`, `ingredients`, `allergens`, `packaging`, `shelf_life`,
+or `storage_instructions`.
 
-Only the product owner may update the product.
-
-Team coordination required before implementation: agree on editable
-fields (including whether origin and optional metadata can be edited),
-omitted versus explicit null fields, empty payload behavior, response
-fields, and the missing/not-owned error policy. The absolute stock value
-shown above is illustrative only: agree on a stale-write guard or a
-separate atomic adjustment contract. A row lock alone does not prevent
-an old form value from overwriting a completed deduction or restoration.
+Empty payloads and unlisted fields (including `id`, `seller_id`,
+`stock_quantity`, and `is_active`) are rejected. The database update
+writes only the supplied metadata columns, not a stock snapshot.
 
 ### Update Product Availability
 
 PATCH /seller/products/{product_id}/availability
 
-Status: Proposed.
-
-Role: seller
+Status: Implemented. Requires a seller bearer JWT and product ownership.
 
 Request:
 
@@ -235,15 +227,28 @@ Request:
   "is_active": false
 }
 
-Migration 002 provides the database field. The seller write endpoint
-is not implemented.
+HTTP 200 returns the updated flat `ProductRead`. `is_active` is required
+and must be a JSON boolean; additional fields are rejected. Sending the
+same state again is safe. The endpoint changes only the availability flag
+and does not delete the product, alter price or stock, or remove references.
 
-Team coordination required before implementation: confirm strict boolean
-validation, success status and response body, missing/not-owned errors,
-and behavior for repeated requests and existing cart items.
+### Seller Product Errors and Integration
 
-Do not permanently delete products referenced
-by shopping carts or historical orders.
+- **401:** Missing or invalid bearer authentication.
+- **403:** Authenticated account is not a seller.
+- **404:** PATCH target is missing or not owned by the authenticated seller;
+  both return the same error.
+- **422:** Invalid request payload or path parameter.
+
+Stock adjustments are deferred until Members 03 and 04 agree on atomic
+adjustments, duplicate request prevention, and compatibility with order
+deductions and cancellation restoration. No inventory conflict response
+is implemented for these endpoints.
+
+Member 02 must coordinate buyer filtering for inactive products. Member 03
+must coordinate cart presentation and checkout revalidation for inactive
+products, price changes, and reduced stock. Preserve order references and
+purchase-time snapshots with Member 04.
 
 ## 6. Buyer Catalogue APIs
 
