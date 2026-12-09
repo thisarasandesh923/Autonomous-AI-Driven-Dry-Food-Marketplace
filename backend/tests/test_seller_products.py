@@ -78,6 +78,7 @@ def test_seller_creates_saved_product_with_own_id(client):
     assert body["id"] > 0
     assert body["seller_id"] == seller_id
     assert body["price"] == "12.50"
+    assert body["is_active"] is True
     for field, value in PRODUCT_BODY.items():
         assert body[field] == value
     with Session(engine) as session:
@@ -86,6 +87,7 @@ def test_seller_creates_saved_product_with_own_id(client):
         assert saved.seller_id == seller_id
         assert saved.price == Decimal("12.50")
         assert saved.stock_quantity == 5
+        assert saved.is_active is True
 
 
 def test_buyer_cannot_create_product(client):
@@ -115,6 +117,7 @@ def test_unauthenticated_cannot_create_product(client):
     {"image_url": "not-a-url"},
     {"image_url": "https://example.com/" + "a" * 2048},
     {"seller_id": 999},
+    {"is_active": False},
 ])
 def test_invalid_product_fields_are_rejected(client, changes):
     api, engine = client

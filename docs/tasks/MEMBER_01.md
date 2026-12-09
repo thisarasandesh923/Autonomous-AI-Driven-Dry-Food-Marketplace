@@ -82,13 +82,17 @@ Report any conflicting documentation.
 
 ### Task 02 - Product Availability Migration
 
-Proposed migration:
+Stage 03 migration (apply after 001):
 
 backend/migrations/002_add_product_availability.sql
 
-Add the following field if it does not exist:
+Adds the following field to the existing products table:
 
 is_active BOOLEAN NOT NULL DEFAULT TRUE
+
+Product responses expose the persisted boolean. The create request
+does not accept it, and the seller availability write endpoint remains
+out of scope for Stage 03.
 
 Requirements:
 

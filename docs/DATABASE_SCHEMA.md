@@ -71,7 +71,7 @@ Rules:
 
 ## 5. Products Table
 
-Status: Existing, with proposed extension.
+Status: Existing. Migration 002 adds availability.
 
 Purpose:
 Store seller-owned marketplace products.
@@ -96,14 +96,15 @@ Existing conceptual fields:
 | shelf_life | Optional shelf-life text, VARCHAR(100) |
 | storage_instructions | Optional storage instructions text |
 
-Proposed additional field:
+Availability field (migration 002):
 
 | Field | Type | Default |
 |---|---|---|
-| is_active | Boolean | true |
+| is_active | Boolean, NOT NULL | true |
 
-The proposed is_active field allows sellers
-to deactivate products without deleting them.
+Existing products become active when migration 002 runs. New products
+default to active. The seller availability write endpoint and buyer
+catalogue filtering are not implemented by this migration.
 
 Rules:
 
@@ -579,7 +580,7 @@ Existing migration:
 
 001_create_products_and_cart_items.sql
 
-Proposed migration sequence:
+Next version-controlled migration:
 
 002_add_product_availability.sql
 
@@ -587,8 +588,14 @@ Owner:
 Member 01 - Seller and Product Management
 
 Purpose:
-Add the product availability field and
-required integrity constraints.
+Add `is_active BOOLEAN NOT NULL DEFAULT TRUE`. On a fresh database,
+create the existing `users` table before applying 001 and 002 in order.
+On a database already at 001, apply only 002. Verify the target before
+each migration and apply it with `psql -v ON_ERROR_STOP=1 -1 -f` so a
+failure rolls back the migration. Do not use ORM table creation as a
+substitute for migrating existing tables.
+
+Proposed subsequent migration:
 
 003_create_orders_and_fulfillments.sql
 

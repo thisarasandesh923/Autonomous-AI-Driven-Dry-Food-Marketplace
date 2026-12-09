@@ -32,6 +32,7 @@ class ProductRead(ProductCreate):
 
     id: int
     seller_id: int
+    is_active: bool
 
 
 class SellerSummary(BaseModel):

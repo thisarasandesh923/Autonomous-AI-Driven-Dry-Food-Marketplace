@@ -146,9 +146,10 @@ text of at most 100 characters. Optional nullable fields: `image_url`,
 `ingredients`, `allergens`, `packaging`, `shelf_life`, and
 `storage_instructions`.
 
-`ProductCreate` rejects extra fields. The flat `ProductRead` response
-adds `id` and `seller_id` and serializes the decimal `price` as a JSON
-string. It does not include currency, variants, or `is_active`.
+`ProductCreate` rejects extra fields, including `is_active`. The flat
+`ProductRead` response adds `id`, `seller_id`, and boolean `is_active`,
+and serializes the decimal `price` as a JSON string. New products are
+active by default. Currency and variants are not part of this response.
 
 The seller_id must come from the authenticated
 seller account, not the request body.
@@ -183,8 +184,8 @@ Role: seller
 
 Return products owned by the authenticated seller.
 
-Team coordination required before implementation: confirm item fields
-(including when `is_active` is exposed), pagination, filters, and sort order.
+Team coordination required before implementation: confirm the item
+schema, pagination, filters, and sort order.
 
 Proposed response:
 
@@ -234,8 +235,8 @@ Request:
   "is_active": false
 }
 
-Availability changes require a coordinated
-database schema migration.
+Migration 002 provides the database field. The seller write endpoint
+is not implemented.
 
 Team coordination required before implementation: confirm strict boolean
 validation, success status and response body, missing/not-owned errors,
@@ -294,8 +295,9 @@ Products must follow the agreed ProductRead schema.
 
 Today, omitting `in_stock` returns both positive- and zero-stock
 products; `true` selects positive stock and `false` selects zero stock.
-Stock level is not an activation flag. Coordinate active-product
-filtering for both catalogue endpoints after the availability migration.
+Stock level is not an activation flag. The response exposes `is_active`,
+but the catalogue does not yet filter on it. Coordinate that change
+for both catalogue endpoints with Member 02.
 
 ### Product Details
 
@@ -324,6 +326,7 @@ Illustrative response:
   "packaging": null,
   "shelf_life": null,
   "storage_instructions": null,
+  "is_active": true,
   "seller_id": 2,
   "seller": {
     "id": 2,
