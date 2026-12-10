@@ -1,6 +1,4 @@
 import { useCallback } from 'react'
-import { useAuth } from '../../features/auth/AuthContext'
-import { demoEnabled } from '../../config/dataMode'
 import { BuyerLayout } from '../../layouts/BuyerLayout'
 import { Link } from '../../components/Link'
 import { navigate, catalogueOrigin } from '../../app/navigation'
@@ -15,15 +13,13 @@ import { ProductGallery } from '../../features/catalogue/components/ProductGalle
 import { ProductPurchasePanel } from '../../features/catalogue/components/ProductPurchasePanel'
 import { ProductInformation } from '../../features/catalogue/components/ProductInformation'
 
-export function ProductDetailsPage({ id, onAddToCart, cartPending }) {
-  const { get } = useAuth()
+export function ProductDetailsPage({ id }) {
   const fetcher = useCallback(
-    (signal) => catalogueApi.detail(id, signal, get),
-    [id, get],
+    (signal) => catalogueApi.detail(id, 'GB', signal),
+    [id],
   )
   const resource = useResource(id, fetcher)
   const product = resource.data
-  const related = Array.isArray(product?.related) ? product.related : []
   const origin = catalogueOrigin()
   return (
     <BuyerLayout>
@@ -58,19 +54,14 @@ export function ProductDetailsPage({ id, onAddToCart, cartPending }) {
         {product && (
           <>
             <div className="detail-grid">
-              <ProductGallery product={product} />
+              <ProductGallery key={product.id} product={product} />
               <section
                 className="detail-summary"
                 aria-label="Product purchase information"
               >
-                <ProductPurchasePanel
-                  key={product.id}
-                  product={product}
-                  onAddToCart={onAddToCart}
-                  cartPending={cartPending}
-                />
+                <ProductPurchasePanel key={product.id} product={product} />
               </section>
-              <ProductInformation product={product} />
+              <ProductInformation key={product.id} product={product} />
               <aside className="detail-aside">
                 <div className="market-panel">
                   <h2>{product.seller.name}</h2>
@@ -78,7 +69,7 @@ export function ProductDetailsPage({ id, onAddToCart, cartPending }) {
                   <div className="purchase-actions">
                     <Link
                       className="market-outline"
-                      href={`/products?${demoEnabled ? 'seller' : 'seller_id'}=${product.seller.id}`}
+                      href={`/products?seller=${product.seller.id}`}
                     >
                       Browse seller’s products →
                     </Link>
@@ -97,25 +88,21 @@ export function ProductDetailsPage({ id, onAddToCart, cartPending }) {
                 </div>
               </aside>
             </div>
-            {(demoEnabled || related.length > 0) && (
-              <section className="related-products">
-                <div className="section-heading">
-                  <h2>A few more for your pantry.</h2>
-                  {demoEnabled && (
-                    <small>Catalog picks · In stock · UK eligible</small>
-                  )}
+            <section className="related-products">
+              <div className="section-heading">
+                <h2>A few more for your pantry.</h2>
+                <small>Catalog picks · In stock · UK eligible</small>
+              </div>
+              {product.related.length ? (
+                <div className="product-grid related-grid">
+                  {product.related.map((p) => (
+                    <ProductCard key={p.id} product={p} />
+                  ))}
                 </div>
-                {related.length ? (
-                  <div className="product-grid related-grid">
-                    {related.map((p) => (
-                      <ProductCard key={p.id} product={p} />
-                    ))}
-                  </div>
-                ) : (
-                  <p>No related products are currently available.</p>
-                )}
-              </section>
-            )}
+              ) : (
+                <p>No related products are currently available.</p>
+              )}
+            </section>
           </>
         )}
       </RequestState>

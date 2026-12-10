@@ -99,19 +99,6 @@ def test_dashboard_refresh_reads_current_stock(client):
     assert refreshed["inventory"][0]["stock_quantity"] == 12
 
 
-def test_dashboard_preserves_inactive_product_state(client):
-    api, engine = client
-    product = api.post("/seller/products", json=product_body(), headers=headers(1)).json()
-    with Session(engine) as session:
-        session.get(Product, product["id"]).is_active = False
-        session.commit()
-
-    response = api.get("/seller/dashboard", headers=headers(1))
-
-    assert response.status_code == 200
-    assert response.json()["inventory"] == [{**product, "is_active": False}]
-
-
 @pytest.mark.parametrize("auth_headers", [{}, {"Authorization": "Bearer invalid"}])
 def test_dashboard_rejects_missing_or_invalid_token(client, auth_headers):
     api, _ = client

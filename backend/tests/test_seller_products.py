@@ -14,7 +14,6 @@ from sqlalchemy.pool import StaticPool
 from app.core import dependencies
 from app.core.security import create_access_token
 from app.main import app
-from app.models.cart_item import CartItem
 from app.models.product import Product
 from app.models.user import Base, User
 from app.routers import seller
@@ -79,7 +78,6 @@ def test_seller_creates_saved_product_with_own_id(client):
     assert body["id"] > 0
     assert body["seller_id"] == seller_id
     assert body["price"] == "12.50"
-    assert body["is_active"] is True
     for field, value in PRODUCT_BODY.items():
         assert body[field] == value
     with Session(engine) as session:
@@ -88,7 +86,6 @@ def test_seller_creates_saved_product_with_own_id(client):
         assert saved.seller_id == seller_id
         assert saved.price == Decimal("12.50")
         assert saved.stock_quantity == 5
-        assert saved.is_active is True
 
 
 def test_buyer_cannot_create_product(client):
@@ -118,8 +115,6 @@ def test_unauthenticated_cannot_create_product(client):
     {"image_url": "not-a-url"},
     {"image_url": "https://example.com/" + "a" * 2048},
     {"seller_id": 999},
-    {"is_active": False},
-    {"origin": "   "},
 ])
 def test_invalid_product_fields_are_rejected(client, changes):
     api, engine = client
@@ -130,123 +125,3 @@ def test_invalid_product_fields_are_rejected(client, changes):
     assert response.status_code == 422
     with Session(engine) as session:
         assert session.scalar(select(Product)) is None
-
-
-def create_for(api, seller_id, **fields):
-    response = api.post(
-        "/seller/products", json={**PRODUCT_BODY, **fields}, headers=auth_header(seller_id)
-    )
-    assert response.status_code == 201
-    return response.json()
-
-
-def test_seller_product_list_includes_own_active_and_inactive_products(client):
-    api, engine = client
-    seller_id = add_user(engine, "seller")
-    other_id = add_user(engine, "seller", number=2)
-    headers = auth_header(seller_id)
-    assert api.get("/seller/products", headers=headers).json() == {"items": [], "total": 0}
-    first = create_for(api, seller_id)
-    second = create_for(api, seller_id, name="Dried pineapple")
-    create_for(api, other_id)
-    response = api.patch(
-        f"/seller/products/{first['id']}/availability", json={"is_active": False}, headers=headers
-    )
-    assert response.status_code == 200
-    listing = api.get("/seller/products", headers=headers)
-    assert listing.status_code == 200
-    assert listing.json() == {"items": [second, {**first, "is_active": False}], "total": 2}
-
-
-def test_product_patch_updates_only_supplied_fields(client):
-    api, engine = client
-    seller_id = add_user(engine, "seller")
-    product = create_for(api, seller_id)
-    changes = {"price": "13.75", "origin": "  Matale  ", "image_url": None, "allergens": None}
-    response = api.patch(
-        f"/seller/products/{product['id']}", json=changes, headers=auth_header(seller_id)
-    )
-    assert response.status_code == 200
-    expected = {**product, **changes, "origin": "Matale"}
-    assert response.json() == expected
-    assert api.get("/seller/products", headers=auth_header(seller_id)).json()["items"] == [expected]
-
-
-@pytest.mark.parametrize("changes", [
-    {}, {"origin": " "}, {"origin": None}, {"name": None},
-    {"price": "12.345"}, {"price": "0"}, {"price": None},
-    {"stock_quantity": 10}, {"seller_id": 999}, {"id": 999},
-    {"is_active": False}, {"unknown": "value"},
-    {"name": "Do not save", "image_url": "not-a-url"},
-])
-def test_invalid_patch_does_not_change_product(client, changes):
-    api, engine = client
-    seller_id = add_user(engine, "seller")
-    product = create_for(api, seller_id)
-    headers = auth_header(seller_id)
-    assert api.patch(f"/seller/products/{product['id']}", json=changes, headers=headers).status_code == 422
-    assert api.get("/seller/products", headers=headers).json()["items"] == [product]
-
-
-def test_availability_is_repeatable_and_preserves_cart_reference(client):
-    api, engine = client
-    seller_id = add_user(engine, "seller")
-    buyer_id = add_user(engine, "buyer")
-    product = create_for(api, seller_id)
-    with Session(engine) as session, session.begin():
-        session.add(CartItem(buyer_id=buyer_id, product_id=product["id"], quantity=2))
-
-    path = f"/seller/products/{product['id']}/availability"
-    for active in (False, False, True):
-        response = api.patch(path, json={"is_active": active}, headers=auth_header(seller_id))
-        assert response.status_code == 200
-        assert response.json() == {**product, "is_active": active}
-    with Session(engine) as session:
-        item = session.scalar(select(CartItem))
-        assert (item.buyer_id, item.product_id, item.quantity) == (buyer_id, product["id"], 2)
-
-
-@pytest.mark.parametrize("payload", [
-    {}, {"is_active": "false"}, {"is_active": 0}, {"is_active": None},
-    {"is_active": False, "stock_quantity": 0},
-])
-def test_availability_rejects_invalid_payload(client, payload):
-    api, engine = client
-    seller_id = add_user(engine, "seller")
-    product = create_for(api, seller_id)
-    headers = auth_header(seller_id)
-    response = api.patch(f"/seller/products/{product['id']}/availability", json=payload, headers=headers)
-    assert response.status_code == 422
-    assert api.get("/seller/products", headers=headers).json()["items"] == [product]
-
-
-def test_management_requires_seller_authentication(client):
-    api, engine = client
-    buyer = auth_header(add_user(engine, "buyer"))
-    requests = [
-        ("/seller/products", api.get, {}),
-        ("/seller/products/1", api.patch, {"json": {"name": "Updated"}}),
-        ("/seller/products/1/availability", api.patch, {"json": {"is_active": False}}),
-    ]
-    for path, send, options in requests:
-        assert send(path, **options).status_code == 401
-        assert send(path, headers={"Authorization": "Bearer invalid"}, **options).status_code == 401
-        assert send(path, headers=buyer, **options).status_code == 403
-
-
-@pytest.mark.parametrize(("suffix", "payload"), [
-    ("", {"name": "Not allowed"}),
-    ("/availability", {"is_active": False}),
-])
-def test_patch_does_not_distinguish_missing_and_non_owned_products(client, suffix, payload):
-    api, engine = client
-    seller_id = add_user(engine, "seller")
-    other_id = add_user(engine, "seller", number=2)
-    product = create_for(api, other_id)
-    for product_id in (product["id"], product["id"] + 999):
-        response = api.patch(
-            f"/seller/products/{product_id}{suffix}", json=payload, headers=auth_header(seller_id)
-        )
-        assert response.status_code == 404
-        assert response.json() == {"detail": "Product not found"}
-    assert api.get("/seller/products", headers=auth_header(other_id)).json()["items"] == [product]

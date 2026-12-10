@@ -755,98 +755,6 @@
 .seller-shell > main {
   min-width: 0;
 }
-.seller-product-heading,
-.seller-product-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-.seller-product-heading {
-  justify-content: space-between;
-  margin-bottom: 20px;
-}
-.seller-product-heading + .market-notice {
-  margin-bottom: 12px;
-}
-.seller-product-list {
-  display: grid;
-  gap: 12px;
-  padding: 0;
-  list-style: none;
-}
-.seller-product-card {
-  display: grid;
-  grid-template-columns: 80px minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 16px;
-}
-.seller-product-card img,
-.seller-product-placeholder {
-  width: 80px;
-  height: 80px;
-  border-radius: 8px;
-  object-fit: cover;
-  background: #f7e9dc;
-}
-.seller-product-placeholder {
-  display: grid;
-  place-items: center;
-  color: var(--color-primary);
-}
-.seller-product-info {
-  overflow-wrap: anywhere;
-}
-.seller-product-info h2 {
-  font-size: 24px;
-}
-.seller-product-info p,
-.seller-product-fields small {
-  color: var(--color-text-secondary);
-}
-.seller-product-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  min-width: 0;
-  margin-block: 12px 20px;
-}
-.seller-product-wide {
-  grid-column: 1 / -1;
-}
-.seller-product-fields label {
-  display: block;
-  font-weight: 600;
-  margin-bottom: 4px;
-}
-.seller-product-fields :is(input, textarea) {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid #bda38e;
-  border-radius: 6px;
-  background: var(--color-surface);
-  color: inherit;
-}
-.seller-product-fields input[readonly] {
-  background: #f7e9dc;
-}
-.seller-product-fields [aria-invalid='true'] {
-  border-color: #9d3028;
-}
-.seller-field-error {
-  color: #9d3028;
-}
-@media (max-width: 680px) {
-  .seller-product-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .seller-product-card {
-    grid-template-columns: 80px minmax(0, 1fr);
-  }
-  .seller-product-card .seller-product-actions {
-    grid-column: 1 / -1;
-  }
-}
 .seller-title > p:not(.market-eyebrow) {
   color: var(--color-text-secondary);
   margin: 8px 0;
@@ -1139,10 +1047,6 @@
     overflow-x: auto;
     margin: 16px 0 0;
     gap: 4px;
-  }
-  .seller-sidebar .seller-workspace-nav {
-    flex-wrap: wrap;
-    overflow-x: visible;
   }
   .seller-sidebar nav a,
   .seller-sidebar nav button {

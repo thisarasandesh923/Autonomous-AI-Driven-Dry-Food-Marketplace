@@ -26,14 +26,11 @@ it('API mode uses the existing transport and does not silently fall back to mock
   const fetch = vi.fn().mockRejectedValue(new TypeError('Offline'))
   vi.stubGlobal('fetch', fetch)
   const { catalogueApi } = await import('../features/catalogue/api')
-  const { api } = await import('../api/client')
-  await expect(
-    catalogueApi.list('search=cinnamon', undefined, api.get),
-  ).rejects.toMatchObject({
+  await expect(catalogueApi.list('q=cinnamon')).rejects.toMatchObject({
     status: 0,
   })
   expect(fetch).toHaveBeenCalledWith(
-    expect.stringContaining('/products?search=cinnamon'),
+    expect.stringContaining('/products?q=cinnamon'),
     expect.objectContaining({ method: 'GET' }),
   )
 })

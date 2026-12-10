@@ -6,7 +6,6 @@ from sqlalchemy import text
 
 from app.db.database import engine
 from app.routers.auth import router as auth_router
-from app.routers.orders import router as orders_router
 from app.routers.seller import router as seller_router
 from app.routers.buyer import router as buyer_router
 from app.routers.products import router as products_router
@@ -24,8 +23,8 @@ app.add_middleware(
     allow_origins=[origin.strip() for origin in os.getenv(
         "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
     ).split(",") if origin.strip()],
-    allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "Idempotency-Replay-Only"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 # Register API Routers
@@ -33,7 +32,6 @@ app.include_router(auth_router)
 app.include_router(seller_router)
 app.include_router(buyer_router)
 app.include_router(products_router)
-app.include_router(orders_router)
 
 # Home Endpoint
 @app.get("/")

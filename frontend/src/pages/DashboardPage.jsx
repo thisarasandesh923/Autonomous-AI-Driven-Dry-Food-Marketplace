@@ -43,22 +43,6 @@ export function DashboardPage() {
         <Link className="font-semibold text-primary underline" href="/products">
           Browse the pantry →
         </Link>
-        {user.role === 'buyer' && (
-          <>
-            <Link
-              className="font-semibold text-primary underline"
-              href="/buyer/cart"
-            >
-              Shopping cart
-            </Link>
-            <Link
-              className="font-semibold text-primary underline"
-              href="/buyer/orders"
-            >
-              My Orders
-            </Link>
-          </>
-        )}
         <Button onClick={logout}>Log out</Button>
       </div>
     </AuthLayout>
