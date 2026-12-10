@@ -1,4 +1,4 @@
-﻿import { expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
 test.skip(process.env.VITE_DATA_MODE !== 'api', 'Requires API data mode.')
 
@@ -58,9 +58,9 @@ test('buyer adds a product and reviews cart and checkout on a phone', async ({
   })
   await page.goto('/products/7')
   await page.getByRole('button', { name: 'Increase quantity' }).click()
-  await page.getByRole('button', { name: 'Add 2 to cart' }).click()
+  await page.getByRole('button', { name: 'Add to cart' }).click()
   await page.getByRole('link', { name: 'View cart' }).click()
-  await expect(page.getByText('Total (2 packs) · $25.00')).toBeVisible()
+  await expect(page.getByText('Total (2 packs) · 25.00')).toBeVisible()
   await expect(
     page.getByRole('link', { name: 'Shopping cart, 2 packs' }),
   ).toBeVisible()

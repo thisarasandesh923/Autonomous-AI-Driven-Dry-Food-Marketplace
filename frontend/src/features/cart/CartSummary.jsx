@@ -1,7 +1,8 @@
-﻿import { useState } from 'react'
+import { livePrice } from '../catalogue/apiService'
+import { useState } from 'react'
 import { Link } from '../../components/Link'
 import { Notice } from '../../components/marketplace/States'
-import { cartItemIssue, cartMoney, useCart } from './CartContext'
+import { cartItemIssue, useCart } from './CartContext'
 
 export function CartSummary({ data, editable = false }) {
   return (
@@ -15,8 +16,7 @@ export function CartSummary({ data, editable = false }) {
       ))}
       <p>
         <strong>
-          Total ({data.total_quantity} packs) ·{' '}
-          {cartMoney.format(data.total_price)}
+          Total ({data.total_quantity} packs) · {livePrice(data.total_price)}
         </strong>
       </p>
     </section>
@@ -50,11 +50,11 @@ function CartLine({ item, editable }) {
         <Link href={`/products/${product.id}`}>{product.name}</Link>
       </h2>
       <p>
-        {product.pack_size} · {cartMoney.format(item.unit_price)} per pack
+        {product.pack_size} · {livePrice(item.unit_price)} per pack
       </p>
       <p>
-        {item.quantity} × {cartMoney.format(item.unit_price)} · Subtotal{' '}
-        {cartMoney.format(item.subtotal)}
+        {item.quantity} × {livePrice(item.unit_price)} · Subtotal{' '}
+        {livePrice(item.subtotal)}
       </p>
       {issue && <Notice error>{issue}</Notice>}
       {editable && (

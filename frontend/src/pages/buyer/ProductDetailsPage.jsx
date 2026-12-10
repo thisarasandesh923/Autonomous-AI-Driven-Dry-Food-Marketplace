@@ -1,4 +1,6 @@
 import { useCallback } from 'react'
+import { useAuth } from '../../features/auth/AuthContext'
+import { demoEnabled } from '../../config/dataMode'
 import { BuyerLayout } from '../../layouts/BuyerLayout'
 import { Link } from '../../components/Link'
 import { navigate, catalogueOrigin } from '../../app/navigation'
@@ -6,8 +8,6 @@ import {
   RequestState,
   UnavailableButton,
 } from '../../components/marketplace/States'
-import { demoEnabled } from '../../config/dataMode'
-import { useAuth } from '../../features/auth/AuthContext'
 import { catalogueApi } from '../../features/catalogue/api'
 import { useResource } from '../../api/useResource'
 import { ProductCard } from '../../features/catalogue/components/ProductCard'
@@ -15,20 +15,15 @@ import { ProductGallery } from '../../features/catalogue/components/ProductGalle
 import { ProductPurchasePanel } from '../../features/catalogue/components/ProductPurchasePanel'
 import { ProductInformation } from '../../features/catalogue/components/ProductInformation'
 
-export function ProductDetailsPage({ id }) {
-  const { get, user } = useAuth()
+export function ProductDetailsPage({ id, onAddToCart, cartPending }) {
+  const { get } = useAuth()
   const fetcher = useCallback(
-    (signal) =>
-      demoEnabled
-        ? catalogueApi.detail(id, 'GB', signal)
-        : user?.role === 'buyer'
-          ? get(`/products/${encodeURIComponent(id)}`, { signal })
-          : Promise.resolve(null),
-    [get, id, user?.role],
+    (signal) => catalogueApi.detail(id, signal, get),
+    [id, get],
   )
   const resource = useResource(id, fetcher)
   const product = resource.data
-  const related = product?.related ?? []
+  const related = Array.isArray(product?.related) ? product.related : []
   const origin = catalogueOrigin()
   return (
     <BuyerLayout>
@@ -59,33 +54,21 @@ export function ProductDetailsPage({ id }) {
           </>
         )}
       </nav>
-      {!demoEnabled && user?.role !== 'buyer' && !resource.loading && (
-        <p>
-          {user ? (
-            'A buyer account is required.'
-          ) : (
-            <Link href="/login">Log in to view this product</Link>
-          )}
-        </p>
-      )}
       <RequestState {...resource}>
         {product && (
           <>
             <div className="detail-grid">
-              <ProductGallery
-                key={product.id}
-                product={{
-                  ...product,
-                  images:
-                    product.images ??
-                    (product.image_url ? [{ url: product.image_url }] : []),
-                }}
-              />
+              <ProductGallery product={product} />
               <section
                 className="detail-summary"
                 aria-label="Product purchase information"
               >
-                <ProductPurchasePanel key={product.id} product={product} />
+                <ProductPurchasePanel
+                  key={product.id}
+                  product={product}
+                  onAddToCart={onAddToCart}
+                  cartPending={cartPending}
+                />
               </section>
               <ProductInformation product={product} />
               <aside className="detail-aside">
@@ -95,7 +78,7 @@ export function ProductDetailsPage({ id }) {
                   <div className="purchase-actions">
                     <Link
                       className="market-outline"
-                      href={`/products?seller=${product.seller.id}`}
+                      href={`/products?${demoEnabled ? 'seller' : 'seller_id'}=${product.seller.id}`}
                     >
                       Browse seller’s products →
                     </Link>
@@ -118,7 +101,9 @@ export function ProductDetailsPage({ id }) {
               <section className="related-products">
                 <div className="section-heading">
                   <h2>A few more for your pantry.</h2>
-                  <small>Catalog picks · In stock · UK eligible</small>
+                  {demoEnabled && (
+                    <small>Catalog picks · In stock · UK eligible</small>
+                  )}
                 </div>
                 {related.length ? (
                   <div className="product-grid related-grid">

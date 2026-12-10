@@ -1,4 +1,4 @@
-﻿import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { App } from '../../app/App'
 
@@ -125,7 +125,7 @@ it('adds a canonical product and refreshes quantity, totals, updates and removal
   fireEvent.click(
     await screen.findByRole('button', { name: 'Increase quantity' }),
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Add 2 to cart' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Add to cart' }))
   expect(await screen.findByText('Added to your cart.')).toBeVisible()
   expect(calls.find(({ method }) => method === 'POST')).toMatchObject({
     path: '/buyer/cart/items',
@@ -133,12 +133,12 @@ it('adds a canonical product and refreshes quantity, totals, updates and removal
     headers: { Authorization: 'Bearer buyer-test' },
   })
   fireEvent.click(screen.getByRole('link', { name: 'View cart' }))
-  expect(await screen.findByText('Total (2 packs) · $25.00')).toBeVisible()
+  expect(await screen.findByText('Total (2 packs) · 25.00')).toBeVisible()
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Quantity' }), {
     target: { value: '3' },
   })
   fireEvent.click(screen.getByRole('button', { name: 'Update' }))
-  expect(await screen.findByText('Total (3 packs) · $37.50')).toBeVisible()
+  expect(await screen.findByText('Total (3 packs) · 37.50')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
   expect(await screen.findByText(/Your cart is empty/)).toBeVisible()
   expect(screen.queryByRole('link', { name: 'Proceed to checkout' })).toBeNull()
@@ -178,13 +178,13 @@ it('validates delivery and retries checkout with the same key after a lost respo
   })
   fireEvent.click(confirm)
   expect(await screen.findByText('Stock changed')).toBeVisible()
-  expect(screen.getByText('Total (2 packs) · $25.00')).toBeVisible()
+  expect(screen.getByText('Total (2 packs) · 25.00')).toBeVisible()
   orderResult = async () => {
     throw new TypeError('Network failure')
   }
   fireEvent.click(confirm)
   expect(await screen.findByText(/Unable to reach DryLeaf/)).toBeVisible()
-  expect(screen.getByText('Total (2 packs) · $25.00')).toBeVisible()
+  expect(screen.getByText('Total (2 packs) · 25.00')).toBeVisible()
 
   let completeOrder
   orderResult = () =>
@@ -287,7 +287,7 @@ it('prevents repeat adds while pending and displays the backend stock conflict',
   const addition = deferred()
   respond('POST', '/buyer/cart/items', () => addition.promise)
   open('/products/7')
-  const add = await screen.findByRole('button', { name: 'Add 1 to cart' })
+  const add = await screen.findByRole('button', { name: 'Add to cart' })
   fireEvent.click(add)
   expect(add).toBeDisabled()
   fireEvent.click(add)
@@ -311,7 +311,7 @@ it.each([
 ])('disables Add to Cart for an %s product', async (_state, availability) => {
   listing = { ...product, ...availability }
   open('/products/7')
-  const add = await screen.findByRole('button', { name: 'Add 1 to cart' })
+  const add = await screen.findByRole('button', { name: 'Add to cart' })
   expect(add).toBeDisabled()
   fireEvent.click(add)
   expect(calls.some(({ method }) => method === 'POST')).toBe(false)
@@ -490,4 +490,58 @@ it('shows backend validation beside the field and creates a new key only for a c
   )
   expect(orderCalls()[2].body.delivery.postal_code).toBe('82000')
   expect(screen.getByText(/Total \(2 packs\)/)).toBeVisible()
+})
+
+it('preserves gallery images and normalizes a live related product image URL', async () => {
+  listing = {
+    ...product,
+    images: [
+      { url: 'https://example.com/front.png', alt: 'Front of the pack' },
+      { url: 'https://example.com/back.png', alt: 'Back of the pack' },
+    ],
+    image_url: 'https://example.com/unused.png',
+    related: [
+      {
+        ...product,
+        id: 8,
+        name: 'Related cinnamon',
+        image_url: 'https://example.com/related.png',
+      },
+    ],
+  }
+  open('/products/7')
+  const gallery = await screen.findByRole('button', {
+    name: 'View product image 2',
+  })
+  fireEvent.click(gallery)
+  expect(gallery).toHaveAttribute('aria-pressed', 'true')
+  expect(document.querySelector('.detail-gallery > img')).toHaveAttribute(
+    'src',
+    'https://example.com/back.png',
+  )
+  expect(screen.getByRole('img', { name: 'Related cinnamon' })).toHaveAttribute(
+    'src',
+    'https://example.com/related.png',
+  )
+  expect(
+    screen.getByRole('heading', { name: 'Related cinnamon' }),
+  ).toBeVisible()
+})
+
+it('uses the live image URL when gallery images are empty and omits absent related products', async () => {
+  listing = {
+    ...product,
+    images: [],
+    image_url: 'https://example.com/pack.png',
+    related: null,
+  }
+  open('/products/7')
+  await screen.findByRole('heading', { name: 'Cinnamon' })
+  expect(document.querySelector('.detail-gallery > img')).toHaveAttribute(
+    'src',
+    'https://example.com/pack.png',
+  )
+  expect(
+    screen.queryByRole('heading', { name: 'A few more for your pantry.' }),
+  ).toBeNull()
 })

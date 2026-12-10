@@ -4,19 +4,33 @@ import { useLocation, navigate } from '../../app/navigation'
 import { catalogueApi } from '../../features/catalogue/api'
 import { useResource } from '../../api/useResource'
 import { ProductCard } from '../../features/catalogue/components/ProductCard'
-import { CatalogueFilters } from '../../features/catalogue/components/CatalogueFilters'
+import {
+  CatalogueFilters,
+  LiveCatalogueFilters,
+} from '../../features/catalogue/components/CatalogueFilters'
+import { useAuth } from '../../features/auth/AuthContext'
+import { demoEnabled } from '../../config/dataMode'
+import { liveCurrency } from '../../features/catalogue/apiService'
 import { Notice, RequestState } from '../../components/marketplace/States'
+
+function useCatalogue(query) {
+  const { get } = useAuth()
+  const fetcher = useCallback(
+    (signal) => catalogueApi.list(query, signal, get),
+    [query, get],
+  )
+  return useResource(query, fetcher)
+}
 
 export function CataloguePage() {
   const location = useLocation()
-  const query = location.split('?')[1]?.split('#')[0] || ''
+  const query = new URL(location, window.location.origin).search.slice(1)
   const params = new URLSearchParams(query)
-  const requestQuery = query ? `${query}&destination=GB` : 'destination=GB'
-  const fetcher = useCallback(
-    (signal) => catalogueApi.list(requestQuery, signal),
-    [requestQuery],
-  )
-  const resource = useResource(requestQuery, fetcher)
+  const searchKey = demoEnabled ? 'q' : 'search'
+  const searchLabel = demoEnabled
+    ? 'Search foods, ingredients or sellers'
+    : 'Search product names and descriptions'
+  const resource = useCatalogue(query)
   useEffect(() => {
     if (!resource.data) return
     const frame = requestAnimationFrame(() =>
@@ -31,6 +45,18 @@ export function CataloguePage() {
     if (key !== 'page') next.delete('page')
     navigate(`/products?${next}`, { state: { scroll: window.scrollY } })
   }
+  function applyFilters(values) {
+    const next = new URLSearchParams(query)
+    next.delete('page')
+    for (const [key, input] of values) {
+      const value = input.trim()
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    navigate(`/products?${next}`, { state: { scroll: window.scrollY } })
+  }
+  const reset = () =>
+    navigate('/products', { state: { scroll: window.scrollY } })
   return (
     <BuyerLayout>
       <title>Shop pantry · Ceylon Pantry</title>
@@ -43,7 +69,7 @@ export function CataloguePage() {
             home.
           </p>
         </div>
-        <span className="market-badge">United Kingdom</span>
+        {demoEnabled && <span className="market-badge">United Kingdom</span>}
       </div>
       <form
         className="catalogue-search"
@@ -52,26 +78,32 @@ export function CataloguePage() {
         onSubmit={(e) => {
           e.preventDefault()
           update(
-            'q',
-            [new FormData(e.currentTarget).get('q').trim()].filter(Boolean),
+            searchKey,
+            [new FormData(e.currentTarget).get(searchKey).trim()].filter(
+              Boolean,
+            ),
           )
         }}
       >
         <label className="sr-only" htmlFor="catalogue-search">
-          Search foods, ingredients or sellers
+          {searchLabel}
         </label>
         <span aria-hidden="true">⌕</span>
         <input
           id="catalogue-search"
-          name="q"
-          defaultValue={params.get('q') || ''}
-          placeholder="Search foods, ingredients or sellers"
+          name={searchKey}
+          maxLength={demoEnabled ? undefined : 200}
+          defaultValue={params.get(searchKey) || ''}
+          placeholder={searchLabel}
         />
         <button className="market-primary">Search</button>
       </form>
       <Notice>
-        Approved, active products eligible for United Kingdom. All prices in
-        USD. Shipping is calculated per seller.
+        {demoEnabled
+          ? 'Approved, active products eligible for United Kingdom. All prices in USD. Shipping is calculated per seller.'
+          : liveCurrency
+            ? 'Prices in USD.'
+            : 'Prices are shown as entered by sellers. Currency has not been confirmed.'}
       </Notice>
       {resource.error && (
         <button
@@ -85,73 +117,102 @@ export function CataloguePage() {
         <div className="catalogue-body">
           {resource.data && (
             <>
-              <CatalogueFilters
-                facets={resource.data.facets}
-                params={params}
-                update={update}
-                reset={() =>
-                  navigate('/products', { state: { scroll: window.scrollY } })
-                }
-              />
-              <section aria-label="Product results">
+              {demoEnabled ? (
+                <CatalogueFilters
+                  facets={resource.data.facets}
+                  params={params}
+                  update={update}
+                  reset={reset}
+                />
+              ) : (
+                <LiveCatalogueFilters
+                  key={query}
+                  params={params}
+                  apply={applyFilters}
+                  reset={reset}
+                />
+              )}
+              <section
+                className="min-w-0 wrap-anywhere"
+                aria-label="Product results"
+              >
                 <div className="catalogue-toolbar" aria-busy={resource.loading}>
                   <p aria-live="polite">
-                    {resource.data.total} products ·{' '}
+                    {resource.data.total}{' '}
+                    {resource.data.total === 1 ? 'product' : 'products'} ·{' '}
                     {params.getAll('category').join(', ') || 'All foods'}
                   </p>
                   <label>
                     Sort:{' '}
                     <select
-                      value={params.get('sort') || 'featured'}
+                      value={
+                        params.get('sort') ||
+                        (demoEnabled ? 'featured' : 'newest')
+                      }
                       onChange={(e) => update('sort', [e.target.value])}
                     >
-                      <option value="featured">Featured</option>
+                      {demoEnabled ? (
+                        <option value="featured">Featured</option>
+                      ) : (
+                        <option value="newest">Newest</option>
+                      )}
                       <option value="price_asc">Price: low to high</option>
                       <option value="price_desc">Price: high to low</option>
-                      <option value="name">Name</option>
+                      {demoEnabled ? (
+                        <option value="name">Name</option>
+                      ) : (
+                        <>
+                          <option value="name_asc">Name: A to Z</option>
+                          <option value="name_desc">Name: Z to A</option>
+                        </>
+                      )}
                     </select>
                   </label>
                 </div>
-                <div className="filter-chips">
-                  <span className="market-badge">United Kingdom</span>
-                  {params.get('in_stock') !== 'false' && (
-                    <button
-                      className="market-badge"
-                      onClick={() => update('in_stock', ['false'])}
-                    >
-                      In stock ×
-                    </button>
-                  )}
-                  {[
-                    'q',
-                    'category',
-                    'seller',
-                    'min_price',
-                    'max_price',
-                  ].flatMap((key) =>
-                    params.getAll(key).map((value) => (
+                {demoEnabled && (
+                  <div className="filter-chips">
+                    <span className="market-badge">United Kingdom</span>
+                    {params.get('in_stock') !== 'false' && (
                       <button
                         className="market-badge"
-                        key={`${key}:${value}`}
-                        onClick={() =>
-                          update(
-                            key,
-                            params.getAll(key).filter((v) => v !== value),
-                          )
-                        }
+                        onClick={() => update('in_stock', ['false'])}
                       >
-                        {key === 'seller'
-                          ? resource.data.facets.sellers.find(
-                              (s) => String(s.id) === value,
-                            )?.name || value
-                          : value}{' '}
-                        ×
+                        In stock ×
                       </button>
-                    )),
-                  )}
-                  <small>Destination eligibility applied</small>
-                </div>
-                {!resource.data.items.length ? (
+                    )}
+                    {[
+                      'q',
+                      'category',
+                      'seller',
+                      'min_price',
+                      'max_price',
+                    ].flatMap((key) =>
+                      params.getAll(key).map((value) => (
+                        <button
+                          className="market-badge"
+                          key={`${key}:${value}`}
+                          onClick={() =>
+                            update(
+                              key,
+                              params.getAll(key).filter((v) => v !== value),
+                            )
+                          }
+                        >
+                          {key === 'seller'
+                            ? resource.data.facets.sellers.find(
+                                (s) => String(s.id) === value,
+                              )?.name || value
+                            : value}{' '}
+                          ×
+                        </button>
+                      )),
+                    )}
+                    <small>Destination eligibility applied</small>
+                  </div>
+                )}
+                {resource.loading ? (
+                  <Notice>Loading pantry data…</Notice>
+                ) : !resource.data.items.length ? (
                   <Notice>
                     No foods match your selection. Try another search or reset
                     the filters.
@@ -163,33 +224,35 @@ export function CataloguePage() {
                     ))}
                   </div>
                 )}
-                <div className="catalogue-pagination">
-                  {resource.data.page > 1 && (
-                    <button
-                      className="market-outline"
-                      onClick={() =>
-                        update('page', [String(resource.data.page - 1)])
-                      }
-                    >
-                      Previous
-                    </button>
-                  )}
-                  <span>
-                    {resource.data.total
-                      ? `Page ${resource.data.page} of ${resource.data.pages}`
-                      : 'No results'}
-                  </span>
-                  {resource.data.page < resource.data.pages && (
-                    <button
-                      className="market-outline"
-                      onClick={() =>
-                        update('page', [String(resource.data.page + 1)])
-                      }
-                    >
-                      Next
-                    </button>
-                  )}
-                </div>
+                {!resource.loading && (
+                  <div className="catalogue-pagination">
+                    {resource.data.page > 1 && (
+                      <button
+                        className="market-outline"
+                        onClick={() =>
+                          update('page', [String(resource.data.page - 1)])
+                        }
+                      >
+                        Previous
+                      </button>
+                    )}
+                    <span>
+                      {resource.data.total
+                        ? `Page ${resource.data.page} of ${resource.data.pages}`
+                        : 'No results'}
+                    </span>
+                    {resource.data.page < resource.data.pages && (
+                      <button
+                        className="market-outline"
+                        onClick={() =>
+                          update('page', [String(resource.data.page + 1)])
+                        }
+                      >
+                        Next
+                      </button>
+                    )}
+                  </div>
+                )}
               </section>
             </>
           )}

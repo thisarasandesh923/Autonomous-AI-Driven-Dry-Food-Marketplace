@@ -1,31 +1,20 @@
 ﻿import { useState } from 'react'
 import { Link } from '../../components/Link'
-import { Notice, UnavailableButton } from '../../components/marketplace/States'
-import { useAuth } from '../auth/AuthContext'
-import { useCart } from './CartContext'
+import { Notice } from '../../components/marketplace/States'
 
-export function AddToCart({ productId, quantity, available, children }) {
-  const { user, loading } = useAuth()
-  const cart = useCart()
+export function AddToCart({
+  productId,
+  quantity,
+  available,
+  pending,
+  onAddToCart,
+}) {
   const [feedback, setFeedback] = useState(null)
-
-  if (!loading && !user && available)
-    return (
-      <Link className="market-primary" href="/login">
-        Log in to add to cart
-      </Link>
-    )
-  if (!cart?.enabled || !available)
-    return (
-      <UnavailableButton className="market-primary">
-        {children}
-      </UnavailableButton>
-    )
 
   async function add() {
     setFeedback(null)
     try {
-      await cart.add(productId, quantity)
+      await onAddToCart({ product_id: productId, quantity })
       setFeedback({ text: 'Added to your cart.' })
     } catch (error) {
       setFeedback({
@@ -41,10 +30,10 @@ export function AddToCart({ productId, quantity, available, children }) {
       <button
         type="button"
         className="market-primary"
-        disabled={cart.pending}
+        disabled={!available || pending || !onAddToCart}
         onClick={add}
       >
-        {children}
+        {pending ? 'Adding to cart…' : 'Add to cart'}
       </button>
       {feedback && (
         <Notice error={feedback.error}>

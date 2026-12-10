@@ -10,8 +10,3 @@ export function cartItemIssue(item) {
     return `Only ${item.product.stock_quantity} packs are available.`
   return ''
 }
-
-export const cartMoney = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-})

@@ -1,13 +1,10 @@
+import { livePrice } from '../../features/catalogue/apiService'
 import { useEffect, useRef, useState } from 'react'
 import { navigate } from '../../app/navigation'
 import { Link } from '../../components/Link'
 import { Notice, RequestState } from '../../components/marketplace/States'
 import { CartSummary } from '../../features/cart/CartSummary'
-import {
-  cartItemIssue,
-  cartMoney,
-  useCart,
-} from '../../features/cart/CartContext'
+import { cartItemIssue, useCart } from '../../features/cart/CartContext'
 import { BuyerLayout } from '../../layouts/BuyerLayout'
 
 const deliveryFields = [
@@ -149,7 +146,7 @@ export function CheckoutConfirmationPage({ orderId }) {
       <h1>{order ? `Order #${order.id} created` : 'Order confirmation'}</h1>
       {order ? (
         <Notice>
-          Order total {cartMoney.format(order.total_price)}. Test payment status{' '}
+          Order total {livePrice(order.total_price)}. Test payment status{' '}
           {order.payment_status}.
         </Notice>
       ) : (
