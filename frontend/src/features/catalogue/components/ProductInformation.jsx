@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { demoEnabled } from '../../../config/dataMode'
 export function ProductInformation({ product }) {
   const [tab, setTab] = useState('Product facts')
   const tabs = ['Product facts', 'Shipping & returns', 'Seller']
@@ -52,20 +51,11 @@ export function ProductInformation({ product }) {
               {Object.entries({
                 Ingredients: product.ingredients || 'Not provided',
                 Origin: product.origin || 'Not provided',
-                ...(demoEnabled
-                  ? product.facts
-                  : {
-                      Category: product.category,
-                      'Pack size': product.pack_size,
-                      Allergens: product.allergens,
-                      Packaging: product.packaging,
-                      'Shelf life': product.shelf_life,
-                      Storage: product.storage_instructions,
-                    }),
+                ...product.facts,
               }).map(([label, value]) => (
                 <div key={label}>
                   <dt>{label}</dt>
-                  <dd>{value || 'Not provided'}</dd>
+                  <dd>{String(value)}</dd>
                 </div>
               ))}
             </dl>

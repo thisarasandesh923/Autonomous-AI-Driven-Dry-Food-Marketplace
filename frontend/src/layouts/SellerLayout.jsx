@@ -4,14 +4,11 @@ import { UnavailableButton } from '../components/marketplace/States'
 import { useLocation } from '../app/navigation'
 import { DemoBanner } from '../components/marketplace/DemoBanner'
 export function SellerLayout({ profile, user, children, isDemo }) {
-  const location = useLocation()
-  const path = location.split(/[?#]/)[0].replace(/\/+$/, '')
-  const active = location.split('#')[1] || 'overview'
-  const dashboard = isDemo || path === '/seller/dashboard'
+  const active = useLocation().split('#')[1] || 'overview'
   return (
     <div className="marketplace seller-workspace">
       <a className="market-skip" href="#seller-main">
-        Skip to seller content
+        Skip to dashboard
       </a>
       <MarketplaceHeader seller />
       {isDemo && <DemoBanner />}
@@ -36,74 +33,44 @@ export function SellerLayout({ profile, user, children, isDemo }) {
               ? 'Illustrative demonstration data'
               : 'Your own seller account'}
           </small>
-          {!isDemo && (
-            <nav className="seller-workspace-nav" aria-label="Seller workspace">
-              {[
-                ['/seller/dashboard', 'Seller Dashboard'],
-                ['/seller/products', 'My Products'],
-                ['/seller/products/new', 'Add Product'],
-                ['/seller/orders', 'Orders'],
-              ].map(([href, label]) => (
-                <a
-                  key={href}
-                  href={href}
-                  aria-current={path === href ? 'page' : undefined}
-                  className={
-                    path === href ||
-                    (href === '/seller/products' && path.endsWith('/edit')) ||
-                    (href === '/seller/orders' &&
-                      path.startsWith('/seller/orders/'))
-                      ? 'active'
-                      : undefined
-                  }
-                >
-                  {label}
-                </a>
-              ))}
-            </nav>
-          )}
-          {dashboard && (
-            <nav aria-label="Seller dashboard sections">
-              <a
-                className={active === 'overview' ? 'active' : ''}
-                aria-current={active === 'overview' ? 'location' : undefined}
-                href="#overview"
-              >
-                <span aria-hidden="true">◉</span> <span>Overview</span>
-              </a>
-              <a
-                className={active === 'orders' ? 'active' : ''}
-                aria-current={active === 'orders' ? 'location' : undefined}
-                href="#orders"
-              >
-                <span aria-hidden="true">◇</span> <span>Orders</span>
-              </a>
-              <a
-                className={active === 'inventory' ? 'active' : ''}
-                aria-current={active === 'inventory' ? 'location' : undefined}
-                href="#inventory"
-              >
-                <span aria-hidden="true">▢</span> <span>Products</span>
-              </a>
-              <a
-                className={active === 'forecasting' ? 'active' : ''}
-                aria-current={active === 'forecasting' ? 'location' : undefined}
-                href="#forecasting"
-              >
-                <span aria-hidden="true">✧</span> <span>Forecasting</span>
-              </a>
-              <UnavailableButton>Settings · coming later</UnavailableButton>
-            </nav>
-          )}
-          {isDemo && (
-            <div className="market-notice">
-              <strong>Read-only workspace</strong>
-              <p>
-                Overview of your products and available business data. Editing
-                and order processing are not available in this phase.
-              </p>
-            </div>
-          )}
+          <nav aria-label="Seller dashboard sections">
+            <a
+              className={active === 'overview' ? 'active' : ''}
+              aria-current={active === 'overview' ? 'location' : undefined}
+              href="#overview"
+            >
+              <span aria-hidden="true">◉</span> <span>Overview</span>
+            </a>
+            <a
+              className={active === 'orders' ? 'active' : ''}
+              aria-current={active === 'orders' ? 'location' : undefined}
+              href="#orders"
+            >
+              <span aria-hidden="true">◇</span> <span>Orders</span>
+            </a>
+            <a
+              className={active === 'inventory' ? 'active' : ''}
+              aria-current={active === 'inventory' ? 'location' : undefined}
+              href="#inventory"
+            >
+              <span aria-hidden="true">▢</span> <span>Products</span>
+            </a>
+            <a
+              className={active === 'forecasting' ? 'active' : ''}
+              aria-current={active === 'forecasting' ? 'location' : undefined}
+              href="#forecasting"
+            >
+              <span aria-hidden="true">✧</span> <span>Forecasting</span>
+            </a>
+            <UnavailableButton>Settings · coming later</UnavailableButton>
+          </nav>
+          <div className="market-notice">
+            <strong>Read-only workspace</strong>
+            <p>
+              Overview of your products and available business data. Editing and
+              order processing are not available in this phase.
+            </p>
+          </div>
           <div className="seller-support market-notice">
             <strong>Support</strong>
             <p>

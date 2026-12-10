@@ -1,212 +1,175 @@
-import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
-const live = process.env.DRYLEAF_LIVE_API
 test.skip(
-  !live || process.env.VITE_DATA_MODE !== 'api',
-  'Requires an isolated FastAPI database and API mode.',
+  !process.env.DRYLEAF_LIVE_API,
+  'Requires the isolated seeded FastAPI server.',
 )
-test.use({ trace: 'off' })
-
-async function register(request, role) {
-  const account = {
-    name: `Catalogue ${role}`,
-    email: `${randomUUID()}@example.com`,
-    password: `Test-${randomUUID()}!`,
-    role,
-  }
-  expect(
-    (await request.post(`${live}/auth/register`, { data: account })).status(),
-  ).toBe(201)
-  return account
-}
-
-async function login(page, account) {
-  await page.goto('/login')
-  await page.getByLabel('Email address').fill(account.email)
-  await page.getByLabel('Password', { exact: true }).fill(account.password)
-  await page.getByRole('button', { name: 'Log in', exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`/${account.role}/dashboard$`))
-}
-
-test('buyer discovers seller-created packs, filters, paginates and opens details', async ({
-  page,
-  request,
-}, info) => {
-  const renderErrors = []
-  page.on('pageerror', (error) => renderErrors.push(error.message))
-  page.on('console', (message) => {
-    if (message.type() === 'error' && message.text().includes('same key'))
-      renderErrors.push(message.text())
-  })
-  const seller = await register(request, 'seller')
-  const session = await request.post(`${live}/auth/login`, {
-    data: { email: seller.email, password: seller.password },
-  })
-  expect(session.ok()).toBe(true)
-  const headers = {
-    Authorization: `Bearer ${(await session.json()).access_token}`,
-  }
-  const category = `Fruit ${randomUUID().slice(0, 8)}`
-  const body = {
-    name: 'Dried mango',
-    description: 'Golden fruit slices',
-    category,
-    origin: 'Matale',
-    price: '12.50',
-    pack_size: '250 g',
-    stock_quantity: 2,
-  }
-  const created = await request.post(`${live}/seller/products`, {
-    headers,
-    data: body,
-  })
-  expect(created.status()).toBe(201)
-  const mango = await created.json()
-  expect(
-    (
-      await request.post(`${live}/seller/products`, {
-        headers,
-        data: {
-          ...body,
-          name: 'Dried lime',
-          description: 'Tart lime powder',
-          price: '8.00',
-          stock_quantity: 0,
-        },
-      })
-    ).status(),
-  ).toBe(201)
-
-  await login(page, await register(request, 'buyer'))
-  await page.getByRole('link', { name: /Browse the pantry/ }).click()
-  await page.getByLabel('Category name').fill(category)
-  await page.getByRole('button', { name: 'Apply filters' }).click()
-  await expect(page.locator('.product-card')).toHaveCount(2)
-  await page.getByLabel('Seller ID').fill(String(mango.seller_id))
-  await page.getByLabel('Minimum', { exact: true }).fill('8.00')
-  await page.getByLabel('Maximum', { exact: true }).fill('8.00')
-  await page
-    .getByRole('combobox', { name: 'Stock', exact: true })
-    .selectOption('false')
-  await page.getByRole('button', { name: 'Apply filters' }).click()
-  await expect(page.locator('.product-card')).toHaveCount(1)
-  await page.getByRole('link', { name: 'Dried lime', exact: true }).click()
-  await expect(page.getByLabel('Quantity', { exact: true })).toHaveText('0')
-  await expect(
-    page.getByRole('button', { name: 'Increase quantity' }),
-  ).toBeDisabled()
-  await page.getByRole('button', { name: 'Back to shop pantry' }).click()
-  await expect(
-    page.getByRole('combobox', { name: 'Stock', exact: true }),
-  ).toHaveValue('false')
-  await page.goto(`/products?category=${category}&page_size=1`)
-  await page.getByLabel('Sort:').selectOption('price_asc')
-  await expect(page.locator('.product-card h3')).toHaveText('Dried lime')
-  await page.getByRole('button', { name: 'Next' }).click()
-  await expect(page.locator('.product-card h3')).toHaveText(mango.name)
-  await page.getByLabel('Search product names and descriptions').fill('SLICES')
-  await page.getByRole('button', { name: 'Search', exact: true }).click()
-  await expect(page.getByText('Page 1 of 1')).toBeVisible()
-  await expect(page.locator('.product-card')).toContainText('12.50')
-  await expect(page.locator('.product-card')).toContainText(
-    'In stock · 2 packs',
+test.beforeEach(async ({ page }) => {
+  await page.route('http://127.0.0.1:8000/**', (route) =>
+    route.continue({
+      url: route
+        .request()
+        .url()
+        .replace('http://127.0.0.1:8000', process.env.DRYLEAF_LIVE_API),
+    }),
   )
-  await expect(page.locator('.product-card')).toContainText('250 g')
-  async function inspectScreen(name) {
-    for (const width of [390, 768, 1440]) {
-      await page.setViewportSize({ width, height: 960 })
+})
+async function loginSeller(page) {
+  await page.goto('/login')
+  await page.getByLabel('Email address').fill('demo-seller-1@example.com')
+  await page.getByLabel('Password', { exact: true }).fill('DemoPassword123!')
+  await page.getByRole('button', { name: 'Log in', exact: true }).click()
+  await expect(page).toHaveURL(/\/seller\/dashboard$/)
+  await expect(
+    page.getByRole('heading', { name: 'Inventory', exact: true }),
+  ).toBeVisible()
+}
+
+test('public search, filter, sort, empty results and reset use real APIs', async ({
+  page,
+}) => {
+  await page.goto('/products')
+  await expect(page.getByText('6 products · All foods')).toBeVisible()
+  await page.getByLabel('Search foods, ingredients or sellers').fill('mango')
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(page).toHaveURL(/q=mango/)
+  await expect(page.locator('.product-card')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Reset all' }).click()
+  await expect(page.locator('.product-card')).toHaveCount(6)
+  await page.getByLabel('Sort:').selectOption('price_asc')
+  await expect(page.locator('.product-card h3').first()).toHaveText(
+    'Dried curry leaves',
+  )
+  await page.getByLabel('Dried fruits', { exact: false }).check()
+  await expect(page.locator('.product-card')).toHaveCount(1)
+  await page.getByLabel('Minimum', { exact: true }).fill('99')
+  await expect(
+    page.getByText('No foods match your selection.', { exact: false }),
+  ).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Minimum', { exact: true })).toHaveValue('99')
+  await page.getByRole('button', { name: 'Reset all' }).click()
+  await expect(page.locator('.product-card')).toHaveCount(6)
+})
+
+test('details quantity, tabs, related products, reload and catalogue Back preserve query and scroll', async ({
+  page,
+}) => {
+  await page.goto('/products?sort=price_asc&page_size=3&page=2')
+  await expect(page.locator('.product-card')).toHaveCount(3)
+  await page.evaluate(() => window.scrollTo(0, 360))
+  await page
+    .getByRole('link', { name: 'Ceylon cinnamon quills', exact: true })
+    .click()
+  await expect(page).toHaveURL(/\/products\/1$/)
+  await expect(
+    page.getByRole('heading', { name: 'Ceylon cinnamon quills', exact: true }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Increase quantity' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Add 2 to cart · $16.00' }),
+  ).toBeDisabled()
+  await page.getByRole('tab', { name: 'Shipping & returns' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Returns', exact: true }),
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('heading', { name: 'Ceylon cinnamon quills', exact: true }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Back to shop pantry' }).click()
+  await expect(page).toHaveURL(/sort=price_asc&page_size=3&page=2/)
+  await expect(page.getByLabel('Sort:')).toHaveValue('price_asc')
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(100)
+  await page
+    .getByRole('link', { name: 'Ceylon cinnamon quills', exact: true })
+    .click()
+  await expect(
+    page.getByRole('heading', { name: 'Ceylon cinnamon quills', exact: true }),
+  ).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(/page=2/)
+  await expect(page.locator('.product-card')).toHaveCount(3)
+})
+
+test('seller overview is owned, read-only, and public browsing works when signed in', async ({
+  page,
+}) => {
+  await loginSeller(page)
+  await expect(page.locator('#inventory .seller-row')).toHaveCount(3)
+  await expect(page.getByText('Order summary unavailable')).toBeVisible()
+  await expect(page.getByText('No demand forecast available')).toBeVisible()
+  await expect(page.getByText('Low stock · threshold 15')).toBeVisible()
+  await page.getByRole('link', { name: /Forecasting/ }).click()
+  await expect(page).toHaveURL(/#forecasting$/)
+  await page.goto('/products')
+  await expect(page.locator('.product-card')).toHaveCount(6)
+  await page.goto('/buyer/dashboard')
+  await expect(page).toHaveURL(/\/seller\/dashboard$/)
+})
+
+test('public error, retry, and missing product states', async ({ page }) => {
+  let failing = true
+  await page.route('http://127.0.0.1:8000/products?**', (route) =>
+    failing
+      ? route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({ detail: 'Catalogue temporarily unavailable' }),
+        })
+      : route.fallback(),
+  )
+  await page.goto('/products')
+  await expect(page.getByRole('alert')).toContainText(
+    'Catalogue temporarily unavailable',
+  )
+  failing = false
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('.product-card')).toHaveCount(6)
+  await page.goto('/products/99999')
+  await expect(page.getByRole('alert')).toContainText(
+    'This product is no longer available',
+  )
+})
+
+for (const width of [1440, 768, 390]) {
+  test(`three screens fit and pass accessibility checks at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 960 })
+    for (const [name, path] of [
+      ['catalogue', '/products'],
+      ['details', '/products/1'],
+      ['seller', '/seller/dashboard'],
+    ]) {
+      if (name === 'seller') await loginSeller(page)
+      else await page.goto(path)
+      await expect(
+        name === 'catalogue'
+          ? page.locator('.product-card').first()
+          : name === 'details'
+            ? page.getByRole('heading', {
+                name: 'Ceylon cinnamon quills',
+                exact: true,
+              })
+            : page.getByRole('heading', { name: 'Inventory', exact: true }),
+      ).toBeVisible()
       expect(
-        await page.locator('html').evaluate((root) => root.scrollWidth),
-      ).toBeLessThanOrEqual(width)
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true)
+      const audit = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+        .analyze()
+      expect(audit.violations).toEqual([])
       await page.screenshot({
-        path: info.outputPath(`${name}-${width}.png`),
+        path: testInfo.outputPath(`${name}-${width}.png`),
         fullPage: true,
       })
     }
-    const audit = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
-      .analyze()
-    expect(audit.violations.map((item) => item.id)).toEqual([])
-  }
-  await inspectScreen('catalogue')
-  await page.getByRole('link', { name: mango.name, exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`/products/${mango.id}$`))
-  await expect(
-    page.getByRole('heading', { name: mango.name, exact: true }),
-  ).toBeVisible()
-  await expect(page.locator('.detail-price')).toHaveText(
-    process.env.VITE_MARKETPLACE_CURRENCY === 'USD'
-      ? '12.50 USD / 250 g'
-      : '12.50 / 250 g',
-  )
-  await expect(page.locator('.product-seller-label')).toContainText(seller.name)
-  await page.getByRole('button', { name: 'Increase quantity' }).click()
-  await expect(page.getByLabel('Quantity', { exact: true })).toHaveText('2')
-  await expect(
-    page.getByRole('button', { name: 'Increase quantity' }),
-  ).toBeDisabled()
-  const added = page.waitForResponse(
-    (response) =>
-      response.url() === `${live}/buyer/cart/items` &&
-      response.request().method() === 'POST',
-  )
-  await page.getByRole('button', { name: 'Add to cart' }).click()
-  const addition = await added
-  expect(addition.status()).toBe(201)
-  expect(addition.request().postDataJSON()).toEqual({
-    product_id: mango.id,
-    quantity: 2,
   })
-  await expect(page.getByText('Added to your cart.')).toBeVisible()
-  await inspectScreen('details')
-  await page.getByRole('link', { name: 'View cart' }).click()
-  await page.reload()
-  const total =
-    process.env.VITE_MARKETPLACE_CURRENCY === 'USD' ? '25.00 USD' : '25.00'
-  await expect(page.getByText(`Total (2 packs) · ${total}`)).toBeVisible()
-  await page.goBack()
-  await expect(page).toHaveURL(new RegExp(`/products/${mango.id}$`))
-  expect(
-    (
-      await request.patch(`${live}/seller/products/${mango.id}/availability`, {
-        headers,
-        data: { is_active: false },
-      })
-    ).ok(),
-  ).toBe(true)
-  await page.reload()
-  await expect(page.getByRole('alert')).toContainText('Product not found')
-  await page.getByRole('button', { name: 'Back to shop pantry' }).click()
-  await expect(page.getByText(/No foods match your selection/)).toBeVisible()
-  expect(renderErrors).toEqual([])
-})
-
-test('guest and seller cannot open the live catalogue', async ({
-  page,
-  request,
-}) => {
-  await page.goto('/products')
-  await expect(page).toHaveURL(/\/login$/)
-  await login(page, await register(request, 'seller'))
-  await page.goto('/products/1')
-  await expect(page).toHaveURL(/\/seller\/dashboard$/)
-  await expect(page.locator('.detail-summary')).toHaveCount(0)
-})
-
-test('catalogue network failure can be retried without showing demo data', async ({
-  page,
-  request,
-}) => {
-  await login(page, await register(request, 'buyer'))
-  await page.context().setOffline(true)
-  await page.getByRole('link', { name: /Browse the pantry/ }).click()
-  await expect(page.getByRole('alert')).toContainText('Unable to reach DryLeaf')
-  await expect(page.locator('.product-card')).toHaveCount(0)
-  await page.context().setOffline(false)
-  await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(
-    page.getByRole('region', { name: 'Product results' }),
-  ).toBeVisible()
-})
+}

@@ -40,7 +40,7 @@ def list_products(
             detail="min_price must be less than or equal to max_price",
         )
 
-    filters = [Product.is_active.is_(True)]
+    filters = []
     if search is not None:
         term = search.strip()
         if not term:
@@ -93,7 +93,7 @@ def get_product(
         row = session.execute(
             select(Product, User)
             .join(User, Product.seller_id == User.id)
-            .where(Product.id == product_id, Product.is_active.is_(True))
+            .where(Product.id == product_id)
         ).one_or_none()
         if row is None:
             raise HTTPException(status_code=404, detail="Product not found")

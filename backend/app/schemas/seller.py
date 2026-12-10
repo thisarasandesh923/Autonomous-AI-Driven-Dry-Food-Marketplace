@@ -6,11 +6,6 @@ from pydantic import BaseModel, Field
 from app.schemas.product import ProductRead
 
 
-class SellerProductList(BaseModel):
-    items: list[ProductRead]
-    total: int
-
-
 class SellerAccount(BaseModel):
     id: int
     name: str
