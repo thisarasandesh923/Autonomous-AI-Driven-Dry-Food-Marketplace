@@ -8,9 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import require_role
 from app.db.database import engine
+from app.db.locks import lock_buyer as lock_cart_buyer
+from app.db.locks import lock_products
 from app.models.cart_item import CartItem
 from app.models.product import Product
-from app.models.user import User
 from app.schemas.cart import CartItemAdd, CartItemRead, CartItemUpdate, CartProduct, CartRead
 
 
@@ -41,17 +42,8 @@ def cart_item_read(item: CartItem, product: Product) -> CartItemRead:
     )
 
 
-def lock_cart_buyer(session: Session, buyer_id: int) -> None:
-    """First lock for every cart mutation and checkout."""
-    role = session.scalar(select(User.role).where(User.id == buyer_id).with_for_update())
-    if role is None:
-        raise HTTPException(status_code=401, detail="Buyer session is no longer valid")
-    if role != "buyer":
-        raise HTTPException(status_code=403, detail="Buyer access required")
-
-
 def lock_cart_product(session: Session, product_id: int) -> Product:
-    product = session.scalar(select(Product).where(Product.id == product_id).with_for_update())
+    product = lock_products(session, (product_id,)).get(product_id)
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
     return product
@@ -71,7 +63,7 @@ def add_cart_item(
 ):
     buyer_id = current_user["id"]
 
-    # Retain the unique-constraint retry for writers outside this protocol.
+    # Retain the unique-constraint retry for writers outside the shared locking protocol.
     for attempt in range(2):
         with Session(engine) as session:
             try:

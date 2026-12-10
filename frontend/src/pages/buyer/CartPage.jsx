@@ -32,6 +32,12 @@ export function CartPage() {
           ) : (
             <Notice>
               Your cart is empty. <Link href="/products">Browse products</Link>
+              {cart.canRecoverCheckout && (
+                <>
+                  {' '}
+                  · <Link href="/buyer/checkout">Recover checkout</Link>
+                </>
+              )}
             </Notice>
           ))}
       </RequestState>

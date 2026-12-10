@@ -1,6 +1,7 @@
 import { Link } from '../components/Link'
 import { Icon } from '../components/marketplace/Icon'
 import { UnavailableButton } from '../components/marketplace/States'
+import { useLocation } from '../app/navigation'
 import { useCart } from '../features/cart/CartContext'
 import { useAuth } from '../features/auth/AuthContext'
 import { demoEnabled } from '../config/dataMode'
@@ -9,6 +10,9 @@ import { DemoBanner } from '../components/marketplace/DemoBanner'
 export function MarketplaceHeader({ seller = false }) {
   const auth = useAuth()
   const cart = useCart()
+  const path = useLocation().split(/[?#]/)[0].replace(/\/+$/, '')
+  const orders = /^\/buyer\/orders(?:\/|$)/.test(path)
+  const shopping = /^\/products(?:\/|$)/.test(path)
   return (
     <header className="market-header">
       <div className="market-container market-header-inner">
@@ -19,9 +23,17 @@ export function MarketplaceHeader({ seller = false }) {
         {!seller && (
           <nav aria-label="Buyer navigation">
             <Link href="/products">Explore</Link>
-            <Link href="/products" aria-current="page">
+            <Link href="/products" aria-current={shopping ? 'page' : undefined}>
               Shop pantry
             </Link>
+            {auth.user?.role === 'buyer' && (
+              <Link
+                href="/buyer/orders"
+                aria-current={orders ? 'page' : undefined}
+              >
+                My Orders
+              </Link>
+            )}
             <UnavailableButton>Our makers</UnavailableButton>
           </nav>
         )}
@@ -43,6 +55,7 @@ export function MarketplaceHeader({ seller = false }) {
           {!seller && auth.user?.role === 'buyer' && (
             <Link
               href="/buyer/cart"
+              aria-current={path === '/buyer/cart' ? 'page' : undefined}
               aria-label={
                 cart?.data
                   ? `Shopping cart, ${cart.data.total_quantity} packs`

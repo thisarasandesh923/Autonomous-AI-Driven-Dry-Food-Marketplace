@@ -42,6 +42,7 @@ export function SellerLayout({ profile, user, children, isDemo }) {
                 ['/seller/dashboard', 'Seller Dashboard'],
                 ['/seller/products', 'My Products'],
                 ['/seller/products/new', 'Add Product'],
+                ['/seller/orders', 'Orders'],
               ].map(([href, label]) => (
                 <a
                   key={href}
@@ -49,7 +50,9 @@ export function SellerLayout({ profile, user, children, isDemo }) {
                   aria-current={path === href ? 'page' : undefined}
                   className={
                     path === href ||
-                    (href === '/seller/products' && path.endsWith('/edit'))
+                    (href === '/seller/products' && path.endsWith('/edit')) ||
+                    (href === '/seller/orders' &&
+                      path.startsWith('/seller/orders/'))
                       ? 'active'
                       : undefined
                   }

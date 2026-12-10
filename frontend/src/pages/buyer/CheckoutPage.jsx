@@ -1,11 +1,15 @@
 import { livePrice } from '../../features/catalogue/apiService'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { navigate } from '../../app/navigation'
 import { Link } from '../../components/Link'
 import { Notice, RequestState } from '../../components/marketplace/States'
 import { CartSummary } from '../../features/cart/CartSummary'
 import { cartItemIssue, useCart } from '../../features/cart/CartContext'
 import { BuyerLayout } from '../../layouts/BuyerLayout'
+import { useAuth } from '../../features/auth/AuthContext'
+import { useResource } from '../../api/useResource'
+import { orderApi } from '../../features/orders/api'
+import { Amount } from '../../features/orders/OrderComponents'
 
 const deliveryFields = [
   ['recipient_name', 'Recipient name', 150, 'name'],
@@ -22,6 +26,7 @@ export function CheckoutPage() {
   const { refresh } = cart
   const [failure, setFailure] = useState(null)
   const active = useRef(false)
+  const recovering = cart.canRecoverCheckout && cart.data?.items.length === 0
   useEffect(() => {
     active.current = true
     refresh()
@@ -34,7 +39,7 @@ export function CheckoutPage() {
     event.preventDefault()
     if (
       cart.pending ||
-      !cart.data?.items.length ||
+      (!cart.data?.items.length && !recovering) ||
       cart.data.items.some(cartItemIssue)
     )
       return
@@ -81,9 +86,16 @@ export function CheckoutPage() {
         retry={cart.refresh}
       >
         {cart.data &&
-          (cart.data.items.length ? (
+          (cart.data.items.length || recovering ? (
             <>
-              <CartSummary data={cart.data} />
+              {recovering ? (
+                <Notice>
+                  Enter the same delivery information to check whether your
+                  previous order was placed.
+                </Notice>
+              ) : (
+                <CartSummary data={cart.data} />
+              )}
               {cart.data.items.some(cartItemIssue) ? (
                 <Notice error>
                   Update or remove unavailable items in your cart.
@@ -125,13 +137,20 @@ export function CheckoutPage() {
                   <p>Test payment is simulated. No money will be charged.</p>
                   {failure && <Notice error>{failure.message}</Notice>}
                   <button className="market-primary" disabled={cart.pending}>
-                    {cart.pending ? 'Submitting order…' : 'Confirm order'}
+                    {cart.pending
+                      ? 'Submitting order…'
+                      : recovering
+                        ? 'Recover order'
+                        : 'Confirm order'}
                   </button>
                 </form>
               )}
             </>
           ) : (
-            <Notice>Your cart is empty.</Notice>
+            <>
+              {failure && <Notice error>{failure.message}</Notice>}
+              <Notice>Your cart is empty.</Notice>
+            </>
           ))}
       </RequestState>
     </BuyerLayout>
@@ -140,20 +159,42 @@ export function CheckoutPage() {
 
 export function CheckoutConfirmationPage({ orderId }) {
   const { confirmedOrder } = useCart()
-  const order = String(confirmedOrder?.id) === orderId ? confirmedOrder : null
+  const { get } = useAuth()
+  const cached = String(confirmedOrder?.id) === orderId ? confirmedOrder : null
+  const fetcher = useCallback(
+    (signal) =>
+      cached
+        ? Promise.resolve(cached)
+        : orderApi.buyerOrder(get, orderId, signal),
+    [cached, get, orderId],
+  )
+  const resource = useResource(orderId, fetcher)
+  const order = cached || (!resource.loading && resource.data)
   return (
     <BuyerLayout>
       <h1>{order ? `Order #${order.id} created` : 'Order confirmation'}</h1>
-      {order ? (
-        <Notice>
-          Order total {livePrice(order.total_price)}. Test payment status{' '}
-          {order.payment_status}.
-        </Notice>
-      ) : (
-        <Notice>
-          This confirmation is unavailable in the current session.
-        </Notice>
-      )}
+      <RequestState
+        loading={!cached && resource.loading}
+        error={resource.error}
+        retry={resource.retry}
+      >
+        {order && (
+          <>
+            <Notice>
+              Order total{' '}
+              {order.currency ? (
+                <Amount value={order.total_price} currency={order.currency} />
+              ) : (
+                livePrice(order.total_price)
+              )}
+              . Test payment status {order.payment_status}.
+            </Notice>
+            <Link className="market-outline" href={`/buyer/orders/${order.id}`}>
+              View order details
+            </Link>
+          </>
+        )}
+      </RequestState>
       <Link className="market-outline" href="/products">
         Continue shopping
       </Link>
