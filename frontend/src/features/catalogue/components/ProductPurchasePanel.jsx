@@ -1,9 +1,67 @@
 import { useState } from 'react'
+import { AddToCart } from '../../cart/AddToCart'
+import { cartMoney } from '../../cart/CartContext'
 import { money } from '../api'
 import { UnavailableButton } from '../../../components/marketplace/States'
 import { Icon } from '../../../components/marketplace/Icon'
 
 export function ProductPurchasePanel({ product }) {
+  return product.is_demo || !Number.isSafeInteger(product.id) ? (
+    <DemoPurchasePanel product={product} />
+  ) : (
+    <LivePurchasePanel product={product} />
+  )
+}
+
+function LivePurchasePanel({ product }) {
+  const [quantity, setQuantity] = useState(1)
+  const available = product.is_active && product.stock_quantity > 0
+  return (
+    <>
+      <p className="product-seller-label">
+        {product.seller.name} / {product.origin}
+      </p>
+      <h1>{product.name}</h1>
+      <p className="product-description">{product.description}</p>
+      <p className="detail-price">
+        {cartMoney.format(product.price)} <span>/ {product.pack_size}</span>
+      </p>
+      <p>
+        {available ? `${product.stock_quantity} packs in stock` : 'Unavailable'}
+      </p>
+      <div className="purchase-actions">
+        <div className="quantity">
+          <button
+            type="button"
+            aria-label="Decrease quantity"
+            disabled={quantity <= 1}
+            onClick={() => setQuantity((value) => value - 1)}
+          >
+            -
+          </button>
+          <output aria-label="Quantity">{quantity}</output>
+          <button
+            type="button"
+            aria-label="Increase quantity"
+            disabled={!available || quantity >= product.stock_quantity}
+            onClick={() => setQuantity((value) => value + 1)}
+          >
+            +
+          </button>
+        </div>
+        <AddToCart
+          productId={product.id}
+          quantity={quantity}
+          available={available && quantity <= product.stock_quantity}
+        >
+          Add {quantity} to cart
+        </AddToCart>
+      </div>
+    </>
+  )
+}
+
+function DemoPurchasePanel({ product }) {
   const [variantId, setVariantId] = useState(
     product.variants.find((v) => v.stock > 0)?.id || product.variants[0]?.id,
   )

@@ -11,7 +11,7 @@ export class ApiError extends Error {
 async function request(
   method,
   path,
-  { body, token, signal, fieldAliases = { name: 'fullName' } } = {},
+  { body, token, signal, headers, fieldAliases = { name: 'fullName' } } = {},
 ) {
   let response
   try {
@@ -19,6 +19,7 @@ async function request(
       method,
       signal,
       headers: {
+        ...headers,
         Accept: 'application/json',
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -32,6 +33,7 @@ async function request(
       'Unable to reach DryLeaf. Check your connection and try again.',
     )
   }
+  if (response.status === 204) return null
   const data = await response.json().catch((error) => {
     if (error.name === 'AbortError') throw error
     return null
@@ -41,7 +43,9 @@ async function request(
     let bodyError
     if (Array.isArray(data?.detail))
       for (const item of data.detail) {
-        const [, field] = item.loc || []
+        const [, root, nested] = item.loc || []
+        const field =
+          root === 'delivery' && typeof nested === 'string' ? nested : root
         if (item.loc?.[0] !== 'body' || !field) {
           bodyError ??= item.msg
           continue
@@ -69,4 +73,5 @@ export const api = {
   get: (path, options) => request('GET', path, options),
   post: (path, body, options) => request('POST', path, { ...options, body }),
   patch: (path, body, options) => request('PATCH', path, { ...options, body }),
+  delete: (path, _body, options) => request('DELETE', path, options),
 }
