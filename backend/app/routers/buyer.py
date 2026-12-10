@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import require_role
 from app.db.database import engine
-from app.db.locks import lock_buyer
+from app.db.locks import lock_buyer as lock_cart_buyer
+from app.db.locks import lock_products
 from app.models.cart_item import CartItem
 from app.models.product import Product
-from app.schemas.cart import CartItemAdd, CartItemRead, CartProduct, CartRead
+from app.schemas.cart import CartItemAdd, CartItemRead, CartItemUpdate, CartProduct, CartRead
 
 
 router = APIRouter(
@@ -41,6 +42,20 @@ def cart_item_read(item: CartItem, product: Product) -> CartItemRead:
     )
 
 
+def lock_cart_product(session: Session, product_id: int) -> Product:
+    product = lock_products(session, (product_id,)).get(product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return product
+
+
+def validate_cart_quantity(product: Product, quantity: int) -> None:
+    if not product.is_active:
+        raise HTTPException(status_code=409, detail="Product is no longer available")
+    if quantity > product.stock_quantity:
+        raise HTTPException(status_code=409, detail="Requested quantity exceeds available stock")
+
+
 @router.post("/cart/items", response_model=CartItemRead, status_code=status.HTTP_201_CREATED)
 def add_cart_item(
     data: CartItemAdd,
@@ -48,31 +63,20 @@ def add_cart_item(
 ):
     buyer_id = current_user["id"]
 
-    # Match checkout: buyer first, then product, then cart item.
+    # Retain the unique-constraint retry for writers outside the shared locking protocol.
     for attempt in range(2):
         with Session(engine) as session:
             try:
                 with session.begin():
-                    lock_buyer(session, buyer_id)
-                    product = session.scalar(
-                        select(Product)
-                        .where(Product.id == data.product_id)
-                        .with_for_update()
-                    )
-                    if product is None:
-                        raise HTTPException(status_code=404, detail="Product not found")
-
+                    lock_cart_buyer(session, buyer_id)
+                    product = lock_cart_product(session, data.product_id)
                     item = session.scalar(
                         select(CartItem)
                         .where(CartItem.buyer_id == buyer_id, CartItem.product_id == product.id)
                         .with_for_update()
                     )
                     new_quantity = data.quantity + (item.quantity if item else 0)
-                    if new_quantity > product.stock_quantity:
-                        raise HTTPException(
-                            status_code=status.HTTP_409_CONFLICT,
-                            detail="Requested quantity exceeds available stock",
-                        )
+                    validate_cart_quantity(product, new_quantity)
 
                     if item is None:
                         item = CartItem(
@@ -112,3 +116,42 @@ def get_cart(current_user: dict = Depends(require_role("buyer"))):
             total_quantity=sum(item.quantity for item in items),
             total_price=sum((item.subtotal for item in items), Decimal("0.00")),
         )
+
+
+def lock_owned_cart_item(session: Session, buyer_id: int, item_id: int) -> tuple[CartItem, Product]:
+    if not 1 <= item_id <= 2_147_483_647:
+        raise HTTPException(status_code=404, detail="Cart item not found")
+    lock_cart_buyer(session, buyer_id)
+    owned_item = select(CartItem).where(CartItem.id == item_id, CartItem.buyer_id == buyer_id)
+    # The buyer lock stabilizes the association while we acquire the product lock first.
+    product_id = session.scalar(owned_item.with_only_columns(CartItem.product_id))
+    if product_id is None:
+        raise HTTPException(status_code=404, detail="Cart item not found")
+    product = lock_cart_product(session, product_id)
+    item = session.scalar(owned_item.with_for_update())
+    if item is None:
+        raise HTTPException(status_code=404, detail="Cart item not found")
+    return item, product
+
+
+@router.patch("/cart/items/{cart_item_id}", response_model=CartItemRead)
+def update_cart_item(
+    cart_item_id: int,
+    data: CartItemUpdate,
+    current_user: dict = Depends(require_role("buyer")),
+):
+    with Session(engine) as session, session.begin():
+        item, product = lock_owned_cart_item(session, current_user["id"], cart_item_id)
+        validate_cart_quantity(product, data.quantity)
+        item.quantity = data.quantity
+        return cart_item_read(item, product)
+
+
+@router.delete("/cart/items/{cart_item_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_cart_item(
+    cart_item_id: int,
+    current_user: dict = Depends(require_role("buyer")),
+):
+    with Session(engine) as session, session.begin():
+        item, _ = lock_owned_cart_item(session, current_user["id"], cart_item_id)
+        session.delete(item)

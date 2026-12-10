@@ -3,11 +3,14 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class CartItemAdd(BaseModel):
+class CartItemUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    product_id: int = Field(strict=True, gt=0)
     quantity: int = Field(strict=True, gt=0)
+
+
+class CartItemAdd(CartItemUpdate):
+    product_id: int = Field(strict=True, gt=0, le=2_147_483_647)
 
 
 class CartProduct(BaseModel):
@@ -21,6 +24,7 @@ class CartProduct(BaseModel):
     image_url: str | None
     origin: str
     stock_quantity: int
+    is_active: bool
 
 
 class CartItemRead(BaseModel):

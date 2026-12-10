@@ -879,3 +879,65 @@ Report:
 
 Never claim functionality is complete
 without supporting implementation evidence.
+
+## 19. Cart Branch Handoff
+
+- **Member 01** uses migration 002 for `products.is_active`. Add and
+  quantity replacement reject inactive or insufficient-stock products
+  with HTTP 409. Cart reads include `product.is_active` and
+  `product.stock_quantity` so buyers can remove unavailable lines or
+  reduce quantities to current stock. Confirm the denomination of seeded
+  or existing prices before enabling the accepted USD storefront.
+- **Member 02** can render `AddToCart` with `productId` (canonical
+  integer `Product.id`), `quantity`, and `available` (active and
+  enough stock for the selected quantity). The component uses the
+  authenticated cart service and refreshes shared state on success.
+  Preserve this interface when merging the catalogue adapter and
+  product selection UI. Demo products use the disabled purchase action.
+- **Member 04** should acquire the buyer lock with
+  `lock_cart_buyer(session, buyer_id)` inside the order transaction,
+  check the idempotency key, then lock products by ascending ID and lock
+  the cart rows. Checkout submits only normalized delivery and
+  `TEST_PAYMENT` with the `Idempotency-Key` header. Return the
+  documented `id`, `total_price`, and `payment_status` on successful
+  creation or replay. On integration, route successful checkout to
+  `/buyer/orders/{order_id}`. The branch currently displays an
+  authenticated, in-memory confirmation using the returned order.
+- **Integration lead** should reconcile buyer routes and navigation in
+  `App.jsx`, `BuyerLayout.jsx` and `DashboardPage.jsx`, and retain
+  the `DELETE` method and `Idempotency-Key` header in the CORS allowlists.
+  Use `VITE_DATA_MODE=api` for the integrated flow.
+
+Cart currently provides `PATCH /buyer/cart/items/{cart_item_id}` for
+replacement and `DELETE /buyer/cart/items/{cart_item_id}` for removal.
+Missing or inaccessible items return HTTP 404. Removal returns HTTP 204.
+The existing schema and migrations cover cart integrity. Checkout retry
+keys and confirmations are kept in memory for the signed-in app
+instance and are cleared on reload or logout.
+
+Set `DRYLEAF_CART_PG_BIN` to an installed PostgreSQL binaries directory
+and run `python -m pytest tests/test_cart_postgres.py` from `backend`
+to exercise locking and migrations in a temporary loopback cluster.
+The cart mobile Playwright test uses isolated HTTP fixtures with
+`VITE_DATA_MODE=api`.
+
+### Checkout recovery after a reload
+
+An unchanged retry uses the same key during the signed-in app instance.
+Changing the normalized delivery or cart lines starts a new attempt.
+After an ambiguous response followed by a reload, cart contents alone
+cannot establish whether the original order committed. The order
+contract defines replay through POST with the same key and request body,
+and currently provides no buyer-scoped lookup by attempt key. Saving
+only the key is insufficient to replay the original request, and
+submitting again against the current cart could represent a different
+purchase. The client keeps delivery data and retry state in memory.
+
+During Member 04 integration, agree on an authenticated, buyer-scoped
+way to resolve an attempt without creating another order. One option is
+a read-only attempt lookup that returns the committed order ID or an
+explicit unresolved state. With that contract, the client could keep
+only the opaque attempt key under the signed-in buyer's session and
+offer recovery after reloading. Verify buyer isolation, unresolved
+attempts, and the case where the order commits and clears the cart before
+the original response is lost.

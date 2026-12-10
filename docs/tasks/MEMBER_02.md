@@ -778,3 +778,80 @@ Report:
 
 Never claim functionality is complete
 without supporting implementation evidence.
+
+## 20. Buyer integration handoff
+
+The live catalogue uses the existing buyer JWT session for `GET /products` and
+`GET /products/{product_id}`. The public, variant-based examples in
+`frontend/API_CONTRACTS.md` apply to the demo. Both live endpoints now select
+active products. Counts and pagination use the same filters. A missing or
+inactive detail returns 404. Active products with zero stock remain discoverable.
+
+List items retain their integer ID, seller ID, decimal price, pack size and
+stock quantity. The detail adds the seller's public ID and name. The adapter
+maps the optional image URL for the gallery and derives the page count from
+`total` and `page_size`. Search, category, seller ID, decimal price bounds,
+three stock choices and five sort orders use the existing query contract.
+The API has no category or seller facet endpoint. The filter form therefore
+accepts a category name and seller ID.
+
+### Run against an isolated PostgreSQL database
+
+1. With Member 01's product model present, configure `DB_HOST`, `DB_PORT`,
+   `DB_NAME`, `DB_USER`, `DB_PASSWORD` and `JWT_SECRET_KEY` for the isolated
+   backend. Keep credentials outside version control. Provision the existing
+   users table on a fresh database, then apply
+   `backend/migrations/001_create_products_and_cart_items.sql` and
+   `002_add_product_availability.sql` once, in order. A database already at
+   migration 002 is ready. Member 02 adds no migration, model or route registration.
+2. From `backend`, run `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`.
+   From `frontend`, set `VITE_DATA_MODE=api` and
+   `VITE_API_URL=http://127.0.0.1:8000`, then run `npm run dev`.
+   The default CORS settings include `http://127.0.0.1:5173`.
+   Set `CORS_ORIGINS` to the frontend origin when using another origin.
+3. For a database whose prices are confirmed to be USD, set
+   `VITE_MARKETPLACE_CURRENCY=USD` before starting Vite or building.
+   With the setting absent, the catalogue displays the stored decimal amount
+   and identifies the unconfirmed currency. Both configurations preserve the amount.
+4. Create an active product using a seller account. Log in as a buyer and open
+   **Browse the pantry** from the dashboard. Search the product, open its details
+   and compare its pack size, price and stock with the seller record.
+5. To repeat the browser checks, set `DRYLEAF_LIVE_API` to the same isolated
+   API origin as `VITE_API_URL` in the frontend shell and run
+   `npm run test:e2e -- e2e/marketplace.spec.js` in API mode.
+   These checks create test accounts and products. For demo regression checks,
+   restart Vite in demo mode and run `npm run test:e2e -- e2e/frontend-demo.spec.js`.
+   For the unit suites run `python -m pytest -q` from `backend` and
+   `npm test` from `frontend`.
+
+### Cart and order dependencies
+
+Member 03 can pass `onAddToCart({ product_id, quantity })` and `cartPending`
+through `ProductDetailsPage` to `ProductPurchasePanel`. The button enables for
+an active, stocked live product once the callback is connected. Member 03 owns
+the authenticated `POST /buyer/cart/items`, pending state, success/error feedback
+and backend availability and stock revalidation. The panel sends only ID and
+quantity. It performs no inventory mutation.
+
+The catalogue reads stock again when reopened. With Member 04's order module
+integrated, verify stock after order creation and an allowed cancellation.
+The integration lead should review the buyer guard in `App.jsx` and live/demo
+labels in `BuyerLayout.jsx` when assembling `develop/sprint-2`.
+
+### Verification on 2026-12-10
+
+| Check | Result |
+| --- | --- |
+| Full backend Pytest suite | 92 passed, one Starlette TestClient deprecation warning |
+| Full frontend Vitest suite | 59 passed |
+| Live catalogue Playwright suite | 3 passed on a fresh PostgreSQL 17.6 database with migrations 001 and 002. The same 3 passed on the temporary SQLite API. |
+| Existing demo Playwright suite | 6 passed |
+| Frontend lint and production build | Passed |
+
+The PostgreSQL browser run registered real test accounts, created two products
+through the seller API, signed in through the buyer UI, and verified discovery,
+filters, pagination, bounded quantity, seller deactivation and access control.
+A direct database read confirmed both products' prices, stock, pack sizes and
+activation states. Browser screenshots cover 390, 768 and 1440 pixels.
+Cart callback tests used an isolated handler. Cart submission, checkout and
+order tracking await cross-module integration.

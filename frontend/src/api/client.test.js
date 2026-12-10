@@ -98,3 +98,28 @@ it('does not swallow an aborted response body', async () => {
   )
   await expect(api.patch('/seller/products/1', {})).rejects.toBe(abort)
 })
+
+it('maps nested checkout delivery validation to the form field', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json(
+        {
+          detail: [
+            {
+              loc: ['body', 'delivery', 'postal_code'],
+              msg: 'Invalid postal code',
+            },
+          ],
+        },
+        { status: 422 },
+      ),
+    ),
+  )
+  await expect(
+    api.post('/buyer/orders', { delivery: {} }),
+  ).rejects.toMatchObject({
+    status: 422,
+    fields: { postal_code: 'Invalid postal code' },
+  })
+})

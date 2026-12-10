@@ -27,7 +27,7 @@ async function signIn(page, account) {
   await expect(page).toHaveURL(new RegExp(`/${account.role}/dashboard$`))
 }
 
-test('buyer tracks a seller-confirmed order created over the checkout contract', async ({
+test('buyer recovers a checkout after a lost response and tracks seller fulfillment', async ({
   browser,
   request,
   baseURL,
@@ -63,43 +63,90 @@ test('buyer tracks a seller-confirmed order created over the checkout contract',
     await signIn(buyerPage, buyer)
     await buyerPage.getByRole('link', { name: 'My Orders' }).click()
     await expect(buyerPage.getByText('No orders to show.')).toBeVisible()
-    const placed = await buyerPage.evaluate(
-      async ({ api, productId, key }) => {
-        const auth = {
-          Authorization: `Bearer ${sessionStorage.getItem('dryleaf.access_token')}`,
-          'Content-Type': 'application/json',
-        }
-        const cart = await fetch(`${api}/buyer/cart/items`, {
-          method: 'POST',
-          headers: auth,
-          body: JSON.stringify({ product_id: productId, quantity: 2 }),
-        })
-        if (!cart.ok) throw new Error(`Cart request failed: ${cart.status}`)
-        const response = await fetch(`${api}/buyer/orders`, {
-          method: 'POST',
-          headers: { ...auth, 'Idempotency-Key': key },
-          body: JSON.stringify({
-            payment_method: 'TEST_PAYMENT',
-            delivery: {
-              recipient_name: 'Order Test Recipient',
-              phone: '0771234567',
-              address_line_1: 'Test address',
-              city: 'Matara',
-              postal_code: '81000',
-              country: 'Sri Lanka',
-            },
-          }),
-        })
-        return { status: response.status, body: await response.json() }
-      },
-      { api: live, productId, key: randomUUID() },
-    )
-    expect(placed.status).toBe(201)
+    await buyerPage.goto(`/products/${productId}`)
+    await buyerPage
+      .getByRole('button', { name: 'Add to cart', exact: true })
+      .click()
+    await expect(buyerPage.getByText('Added to your cart.')).toBeVisible()
+    await buyerPage.getByRole('link', { name: 'View cart' }).click()
+    await buyerPage.getByRole('spinbutton', { name: 'Quantity' }).fill('2')
+    await buyerPage.getByRole('button', { name: 'Update', exact: true }).click()
+    await expect(buyerPage.getByText(/Total \(2 packs\)/)).toBeVisible()
+    await buyerPage.getByRole('button', { name: 'Remove', exact: true }).click()
+    await expect(buyerPage.getByText(/Your cart is empty/)).toBeVisible()
+    await buyerPage.goto(`/products/${productId}`)
+    await buyerPage.getByRole('button', { name: 'Increase quantity' }).click()
+    await buyerPage
+      .getByRole('button', { name: 'Add to cart', exact: true })
+      .click()
+    await expect(buyerPage.getByText('Added to your cart.')).toBeVisible()
+    await buyerPage.getByRole('link', { name: 'View cart' }).click()
+    await buyerPage.getByRole('link', { name: 'Proceed to checkout' }).click()
+    await expect(buyerPage.getByText(/Test payment is simulated/)).toBeVisible()
+
+    async function fillDelivery() {
+      for (const [label, value] of [
+        ['Recipient name', 'Order Test Recipient'],
+        ['Phone', '0771234567'],
+        ['Address line 1', 'Test address'],
+        ['City', 'Matara'],
+        ['Postal code', '81000'],
+        ['Country', 'Sri Lanka'],
+      ]) {
+        await buyerPage.getByLabel(label, { exact: true }).fill(value)
+      }
+    }
+
+    // Let PostgreSQL commit the first request, then lose only the browser response.
+    let orderId
+    let originalKey
+    await buyerPage.route(`${live}/buyer/orders`, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue()
+      originalKey = route.request().headers()['idempotency-key']
+      const response = await route.fetch()
+      expect(response.status()).toBe(201)
+      orderId = (await response.json()).id
+      await route.abort()
+    })
+    await fillDelivery()
+    await buyerPage.getByRole('button', { name: 'Confirm order' }).click()
+    await expect(buyerPage.getByText(/Unable to reach DryLeaf/)).toBeVisible()
+    expect(originalKey).toBeTruthy()
+    await buyerPage.unroute(`${live}/buyer/orders`)
     await buyerPage.reload()
-    await buyerPage.getByRole('link', { name: 'View details' }).click()
-    await expect(buyerPage).toHaveURL(
-      new RegExp(`/buyer/orders/${placed.body.id}$`),
+    await expect(
+      buyerPage.getByRole('link', { name: 'Shopping cart, 0 packs' }),
+    ).toBeVisible()
+    await fillDelivery()
+    const replay = buyerPage.waitForResponse(
+      (response) =>
+        response.url() === `${live}/buyer/orders` &&
+        response.request().method() === 'POST',
     )
+    await buyerPage.getByRole('button', { name: 'Recover order' }).click()
+    const response = await replay
+    expect(response.status()).toBe(201)
+    expect(response.request().headers()['idempotency-key']).toBe(originalKey)
+    expect(response.request().headers()['idempotency-replay-only']).toBe('true')
+    expect((await response.json()).id).toBe(orderId)
+    await expect(buyerPage).toHaveURL(
+      new RegExp(`/buyer/checkout/confirmation/${orderId}$`),
+    )
+    await expect(
+      buyerPage.getByRole('heading', { name: `Order #${orderId} created` }),
+    ).toBeVisible()
+    await buyerPage.reload()
+    await buyerPage.getByRole('link', { name: 'View order details' }).click()
+    await expect(buyerPage).toHaveURL(new RegExp(`/buyer/orders/${orderId}$`))
+    await buyerPage.getByRole('link', { name: 'Back to My Orders' }).click()
+    await expect(
+      buyerPage.getByRole('link', { name: 'View details' }),
+    ).toHaveCount(1)
+    await buyerPage.getByRole('link', { name: 'View details' }).click()
+    const deducted = await request.get(`${live}/seller/products`, {
+      headers: { Authorization: `Bearer ${sellerToken}` },
+    })
+    expect((await deducted.json()).items[0].stock_quantity).toBe(4)
     await expect(buyerPage.getByText('Order Test Recipient')).toBeVisible()
     await expect(
       buyerPage.getByText('Dried Pineapple', { exact: true }),

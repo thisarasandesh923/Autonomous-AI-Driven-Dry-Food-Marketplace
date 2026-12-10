@@ -1,8 +1,14 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { LoginPage } from '../pages/LoginPage'
-import { lazy, Suspense } from 'react'
 import { RegisterPage } from '../pages/RegisterPage'
 import { DashboardPage } from '../pages/DashboardPage'
+import { CartProvider } from '../features/cart/CartProvider'
+import { CartPage } from '../pages/buyer/CartPage'
+import {
+  CheckoutPage,
+  CheckoutConfirmationPage,
+} from '../pages/buyer/CheckoutPage'
+import { useCart } from '../features/cart/CartContext'
 import { CataloguePage } from '../pages/buyer/CataloguePage'
 import { ProductDetailsPage } from '../pages/buyer/ProductDetailsPage'
 import { SellerDashboardPage } from '../pages/seller/SellerDashboardPage'
@@ -29,10 +35,11 @@ const SellerPreviewPage = lazy(
 
 function Routes() {
   const auth = useAuth()
+  const cart = useCart()
   const location = useLocation()
   const path = location.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
   const [registered, setRegistered] = useState(false)
-  const publicProduct = path === '/products' || /^\/products\/[^/]+$/.test(path)
+  const productRoute = path === '/products' || /^\/products\/[^/]+$/.test(path)
   const authPage = ['/', '/login', '/register'].includes(path)
   const editProduct = /^\/seller\/products\/([1-9]\d*)\/edit$/.exec(path)
   const sellerProductPage =
@@ -41,10 +48,17 @@ function Routes() {
     editProduct
   const buyerOrder = /^\/buyer\/orders(?:\/([1-9]\d*))?$/.exec(path)
   const sellerOrder = /^\/seller\/orders(?:\/([1-9]\d*))?$/.exec(path)
+  const confirmation = /^\/buyer\/checkout\/confirmation\/([1-9]\d*)$/.exec(
+    path,
+  )
+  const buyerPage =
+    ['/buyer/dashboard', '/buyer/cart', '/buyer/checkout'].includes(path) ||
+    confirmation ||
+    buyerOrder
   const protectedRole =
     path === '/seller/dashboard' || sellerProductPage || sellerOrder
       ? 'seller'
-      : path === '/buyer/dashboard' || buyerOrder
+      : buyerPage || (productRoute && !demoEnabled)
         ? 'buyer'
         : null
   const destination = auth.user ? dashboardPath(auth.user.role) : '/login'
@@ -56,11 +70,23 @@ function Routes() {
   useEffect(() => {
     if (redirect) navigate(destination, { replace: true })
   }, [redirect, destination])
-  if (publicProduct)
+  if (
+    productRoute &&
+    (demoEnabled || (!auth.loading && !auth.error && !redirect))
+  )
     return path === '/products' ? (
-      <CataloguePage />
+      <CataloguePage key={auth.user?.id} />
     ) : (
-      <ProductDetailsPage key={path} id={path.split('/')[2]} />
+      <ProductDetailsPage
+        key={`${auth.user?.id}:${path}`}
+        id={path.split('/')[2]}
+        onAddToCart={
+          cart.enabled
+            ? ({ product_id, quantity }) => cart.add(product_id, quantity)
+            : undefined
+        }
+        cartPending={cart.pending}
+      />
     )
   if (demoEnabled && path === '/demo/seller/dashboard')
     return (
@@ -106,6 +132,15 @@ function Routes() {
       <SellerOrdersPage key={auth.user.id} />
     )
   if (protectedRole === 'seller') return <SellerDashboardPage />
+  if (path === '/buyer/cart') return <CartPage />
+  if (path === '/buyer/checkout') return <CheckoutPage />
+  if (confirmation)
+    return (
+      <CheckoutConfirmationPage
+        key={`${auth.user.id}:${path}`}
+        orderId={confirmation[1]}
+      />
+    )
   if (protectedRole === 'buyer') return <DashboardPage />
   if (path === '/register')
     return (
@@ -134,7 +169,9 @@ function Routes() {
 export function App() {
   return (
     <AuthProvider>
-      <Routes />
+      <CartProvider>
+        <Routes />
+      </CartProvider>
     </AuthProvider>
   )
 }

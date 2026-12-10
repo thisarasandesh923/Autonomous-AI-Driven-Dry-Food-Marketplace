@@ -216,6 +216,29 @@ def test_validation_and_stock_conflicts_preserve_cart(shop):
         assert count(session, Order) == 0
 
 
+def test_replay_only_does_not_checkout_a_new_cart(shop):
+    api, db = shop
+    buyer_id, seller_id = user(db, "buyer", 1), user(db, "seller", 1)
+    first = product(api, seller_id)
+    second = product(api, seller_id, name="Dried Mango")
+    assert add(api, buyer_id, first, 1).status_code == 201
+    replay_headers = {
+        **headers(buyer_id),
+        "Idempotency-Key": "checkout-1",
+        "Idempotency-Replay-Only": "true",
+    }
+    assert api.post("/buyer/orders", json=BODY, headers=replay_headers).status_code == 404
+    order = place(api, buyer_id).json()
+    assert add(api, buyer_id, second, 1).status_code == 201
+    replay = api.post("/buyer/orders", json=BODY, headers=replay_headers)
+    assert replay.status_code == 201
+    assert replay.json()["id"] == order["id"]
+    with Session(db) as session:
+        assert count(session, Order) == 1
+        assert session.scalar(select(CartItem.product_id)) == second
+        assert session.get(Product, second).stock_quantity == 5
+
+
 def test_checkout_rolls_back_flushed_changes_on_failure(shop):
     api, db = shop
     buyer_id, seller_id = user(db, "buyer", 1), user(db, "seller", 1)
@@ -303,7 +326,7 @@ def test_postgres_schema_constraints_and_cors(pg_shop):
     response = api.options("/buyer/orders", headers={
         "Origin": "http://localhost:5173",
         "Access-Control-Request-Method": "POST",
-        "Access-Control-Request-Headers": "Authorization, Content-Type, Idempotency-Key",
+        "Access-Control-Request-Headers": "Authorization, Content-Type, Idempotency-Key, Idempotency-Replay-Only",
     })
     assert response.status_code == 200
 

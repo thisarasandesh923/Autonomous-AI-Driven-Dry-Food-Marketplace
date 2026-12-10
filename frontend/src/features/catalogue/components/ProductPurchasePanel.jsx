@@ -1,9 +1,97 @@
 import { useState } from 'react'
+import { AddToCart } from '../../cart/AddToCart'
 import { money } from '../api'
 import { UnavailableButton } from '../../../components/marketplace/States'
 import { Icon } from '../../../components/marketplace/Icon'
+import { demoEnabled } from '../../../config/dataMode'
+import { livePrice } from '../apiService'
 
-export function ProductPurchasePanel({ product }) {
+export function ProductPurchasePanel({
+  product,
+  onAddToCart,
+  cartPending = false,
+}) {
+  return demoEnabled ? (
+    <DemoPurchasePanel product={product} />
+  ) : (
+    <LivePurchasePanel
+      product={product}
+      onAddToCart={onAddToCart}
+      cartPending={cartPending}
+    />
+  )
+}
+
+function QuantitySelector({ quantity, max, setQuantity, disabled = false }) {
+  return (
+    <div className="quantity">
+      <button
+        aria-label="Decrease quantity"
+        disabled={disabled || quantity <= 1}
+        onClick={() => setQuantity(quantity - 1)}
+      >
+        −
+      </button>
+      <output aria-label="Quantity">{quantity}</output>
+      <button
+        aria-label="Increase quantity"
+        disabled={disabled || quantity >= max}
+        onClick={() => setQuantity(quantity + 1)}
+      >
+        +
+      </button>
+    </div>
+  )
+}
+
+function LivePurchasePanel({ product, onAddToCart, cartPending }) {
+  const [selected, setSelected] = useState(1)
+  const stock = product.is_active ? product.stock_quantity : 0
+  const quantity = Math.min(selected, stock)
+  return (
+    <>
+      <div className="filter-chips">
+        <span className="market-badge">
+          {!product.is_active
+            ? 'Unavailable'
+            : stock
+              ? `In stock · ${stock} packs`
+              : 'Out of stock · 0 packs'}
+        </span>
+      </div>
+      <p className="product-seller-label">
+        {product.seller.name} · {product.origin}
+      </p>
+      <h1>{product.name}</h1>
+      <p className="product-description">{product.description}</p>
+      <p className="detail-price">
+        {livePrice(product.price)} <span>/ {product.pack_size}</span>
+      </p>
+      <div className="purchase-actions">
+        <QuantitySelector
+          quantity={quantity}
+          max={stock}
+          setQuantity={setSelected}
+          disabled={cartPending}
+        />
+        <AddToCart
+          productId={product.id}
+          quantity={quantity}
+          onAddToCart={onAddToCart}
+          available={quantity > 0}
+          pending={cartPending}
+        />
+      </div>
+      {!onAddToCart && (
+        <p className="market-muted purchase-note">
+          Adding to cart is currently unavailable.
+        </p>
+      )}
+    </>
+  )
+}
+
+function DemoPurchasePanel({ product }) {
   const [variantId, setVariantId] = useState(
     product.variants.find((v) => v.stock > 0)?.id || product.variants[0]?.id,
   )
@@ -55,23 +143,11 @@ export function ProductPurchasePanel({ product }) {
         ))}
       </div>
       <div className="purchase-actions">
-        <div className="quantity">
-          <button
-            aria-label="Decrease quantity"
-            disabled={quantity <= 1}
-            onClick={() => setQuantity((q) => q - 1)}
-          >
-            −
-          </button>
-          <output aria-label="Quantity">{quantity}</output>
-          <button
-            aria-label="Increase quantity"
-            disabled={!eligible || !variant || quantity >= variant.stock}
-            onClick={() => setQuantity((q) => q + 1)}
-          >
-            +
-          </button>
-        </div>
+        <QuantitySelector
+          quantity={quantity}
+          max={eligible ? variant?.stock || 0 : 0}
+          setQuantity={setQuantity}
+        />
         <UnavailableButton className="market-primary">
           Add {quantity} to cart ·{' '}
           {money((variant?.price_minor || 0) * quantity, product.currency)}

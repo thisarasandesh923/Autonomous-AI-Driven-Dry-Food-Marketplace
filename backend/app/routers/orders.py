@@ -11,12 +11,11 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.dependencies import require_role
 from app.db.database import engine
-from app.db.locks import lock_buyer
+from app.db.locks import lock_buyer, lock_products
 from app.models.cart_item import CartItem
 from app.models.order import Order
 from app.models.order_fulfillment import OrderFulfillment
 from app.models.order_item import OrderItem
-from app.models.product import Product
 from app.schemas.order import (
     BuyerOrderDetail,
     BuyerOrderSummary,
@@ -91,14 +90,6 @@ def buyer_detail(order: Order) -> BuyerOrderDetail:
     )
 
 
-def lock_products(session: Session, product_ids: Collection[int]) -> dict[int, Product]:
-    # NO KEY UPDATE serializes inventory writers while permitting FK checks.
-    products = session.scalars(
-        select(Product).where(Product.id.in_(product_ids)).order_by(Product.id).with_for_update(key_share=True)
-    )
-    return {product.id: product for product in products}
-
-
 def checkout_cart(session: Session, buyer_id: int) -> tuple[list[CartItem], list[OrderFulfillment]]:
     cart_query = select(CartItem).where(CartItem.buyer_id == buyer_id)
     product_ids = session.scalars(cart_query.with_only_columns(CartItem.product_id)).all()
@@ -137,7 +128,10 @@ def checkout_cart(session: Session, buyer_id: int) -> tuple[list[CartItem], list
 
 
 @router.post("/buyer/orders", response_model=BuyerOrderDetail, status_code=201)
-def create_order(data: OrderCreate, idempotency_key: IdempotencyKey, buyer: Buyer):
+def create_order(
+    data: OrderCreate, idempotency_key: IdempotencyKey, buyer: Buyer,
+    idempotency_replay_only: Annotated[bool, Header()] = False,
+):
     normalized = json.dumps(data.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
     request_hash = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
     buyer_id = buyer["id"]
@@ -152,6 +146,8 @@ def create_order(data: OrderCreate, idempotency_key: IdempotencyKey, buyer: Buye
             if order.request_hash != request_hash:
                 raise HTTPException(status_code=409, detail="Idempotency key was already used for a different request")
             return buyer_detail(order)
+        if idempotency_replay_only:
+            raise HTTPException(status_code=404, detail="No order was placed for this checkout")
 
         cart, fulfillments = checkout_cart(session, buyer_id)
         total = sum(fulfillment.subtotal for fulfillment in fulfillments)
