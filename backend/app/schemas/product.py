@@ -31,7 +31,7 @@ class ProductCreate(BaseModel):
     category: ShortText
     price: ProductPrice
     pack_size: ShortText
-    stock_quantity: int = Field(ge=0)
+    stock_quantity: int = Field(ge=0, le=2_147_483_647)
     image_url: ProductImage = None
     origin: ShortText
     ingredients: str | None = None

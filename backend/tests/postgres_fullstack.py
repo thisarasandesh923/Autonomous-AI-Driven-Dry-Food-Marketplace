@@ -1,276 +1,275 @@
-"""Run the normal app and Playwright against a fresh database in the Stage 03 cluster."""
+"""Run isolated PostgreSQL and live browser tests for Final Integration."""
 
 import argparse
 import json
 import os
-from pathlib import Path
-import re
 import secrets
 import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 from contextlib import contextmanager
+from hashlib import sha256
+from pathlib import Path
+from threading import Event, Thread
 from urllib.request import urlopen
 
+import jwt
 import psycopg
 from psycopg import sql
-from sqlalchemy.dialects.postgresql import dialect
-from sqlalchemy.schema import CreateTable
 
-BACKEND = Path(__file__).resolve().parents[1]
-CLUSTER = BACKEND / ".venv" / "dryleaf-stage03-pg17" / "data"
-HOST, DB_PORT, FRONTEND_PORT, API_PORT = "127.0.0.1", 55432, 55173, 8000
-DB_USER = "dryleaf_stage03_local"
-BASE_DB = "dryleaf_stage06_fullstack"
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tests.final_postgres import (
+    ADMIN_ROLE, APP_ROLE, BACKEND, BIN, CLUSTER, DATABASE, HOST, PORT, ROOT,
+    clear_pg_environment, cluster_identifier, connect, credential, migrate,
+)
+
+API_PORT, FRONTEND_PORT = 8000, 55173
 API_URL = f"http://{HOST}:{API_PORT}"
 FRONTEND_URL = f"http://{HOST}:{FRONTEND_PORT}"
+# Audited SCRAM-only HBA for the existing Final Integration cluster.
+APPROVED_HBA_SHA256 = "ef22bb9557eb84f3dbedbb3219120ee95028fc7ada5f1d2fcc16d7f05d41eabf"
 TOOL_ENV_KEYS = {
     "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP",
     "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "USERPROFILE", "HOME",
-    "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "CI",
-    "PLAYWRIGHT_CHANNEL", "PLAYWRIGHT_BROWSERS_PATH",
+    "PROGRAMFILES", "PROGRAMFILES(X86)", "CI", "PLAYWRIGHT_CHANNEL",
+    "PLAYWRIGHT_BROWSERS_PATH",
 }
-
-
-def clear_libpq_environment():
-    # libpq fills omitted connection parameters from PG* variables, not just PGHOST.
-    for key in list(os.environ):
-        if key.upper().startswith("PG"):
-            del os.environ[key]
 
 
 def tool_environment():
     return {key: value for key, value in os.environ.items() if key.upper() in TOOL_ENV_KEYS}
 
 
-def verify_dotenv_disabled():
-    from dotenv import load_dotenv
-
-    marker = "DRYLEAF_STAGE06_DOTENV_PROBE"
-    os.environ.pop(marker, None)
-    os.environ["PYTHON_DOTENV_DISABLED"] = "1"
-    with tempfile.TemporaryDirectory() as directory:
-        probe = Path(directory) / ".env"
-        probe.write_text(f"{marker}=loaded\n", encoding="ascii")
-        load_dotenv(probe)
-    if os.environ.pop(marker, None) is not None:
-        raise RuntimeError("Installed python-dotenv does not honor the test harness disable flag")
+def admin_connect(database):
+    return connect(database=database, role=ADMIN_ROLE, password=credential("admin.password"))
 
 
-def connect(database, password):
-    return psycopg.connect(
-        host=HOST, hostaddr=HOST, port=DB_PORT, dbname=database, user=DB_USER, password=password,
-        sslmode="disable", connect_timeout=5, autocommit=True,
-        options="-c statement_timeout=15000 -c idle_in_transaction_session_timeout=20000",
-    )
+def verify_rejected_password(database, role):
+    try:
+        with connect(database=database, role=role, password=secrets.token_urlsafe(32)):
+            raise RuntimeError("PostgreSQL unexpectedly accepted an incorrect password")
+    except psycopg.errors.InvalidPassword:
+        pass
+    except psycopg.OperationalError as error:
+        if "password authentication failed" not in str(error):
+            raise
 
 
-def verify(conn, database):
-    identity = conn.execute(
-        "SELECT current_database(), current_user, host(inet_server_addr()), inet_server_port(), "
-        "current_setting('data_directory'), current_setting('server_version_num'), "
-        "current_setting('listen_addresses')"
-    ).fetchone()
-    if (
-        identity[:4] != (database, DB_USER, HOST, DB_PORT)
-        or Path(identity[4]).resolve() != CLUSTER
-        or identity[5:] != ("170011", HOST)
-    ):
-        raise RuntimeError("Refusing unexpected PostgreSQL target")
+def verify_serve_hba(path):
+    hba = CLUSTER / "pg_hba.conf"
+    if Path(path).resolve() != hba or sha256(hba.read_bytes()).hexdigest() != APPROVED_HBA_SHA256:
+        raise RuntimeError("The Final Integration HBA no longer matches the approved SCRAM configuration")
 
 
-def database_probe(mode, product_id):
-    database = os.environ.get("DB_NAME", "")
-    if not re.fullmatch(r"dryleaf_stage06_fullstack(?:_[a-f0-9]{8})?", database):
-        raise RuntimeError("Refusing to inspect a non-Stage-06 database")
-    with connect(database, os.environ["DB_PASSWORD"]) as conn, conn.transaction():
-        verify(conn, database)
+def initialize_database():
+    verify_rejected_password("postgres", ADMIN_ROLE)
+    with admin_connect("postgres") as admin:
+        hba = admin.execute(
+            "SELECT type, address, auth_method, error FROM pg_hba_file_rules ORDER BY rule_number"
+        ).fetchall()
+        if not any(kind == "host" and address == HOST for kind, address, _, _ in hba) or any(
+            error or method != "scram-sha-256" or (kind != "local" and (kind != "host" or address not in (HOST, "::1")))
+            for kind, address, method, error in hba
+        ):
+            raise RuntimeError("The Final Integration cluster requires loopback-only SCRAM rules")
+        has_db = admin.execute("SELECT 1 FROM pg_database WHERE datname = %s", (DATABASE,)).fetchone()
+        has_role = admin.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (APP_ROLE,)).fetchone()
+        if bool(has_db) != bool(has_role):
+            raise RuntimeError("The target has incomplete provisioning. Inspect it before retrying.")
+        if not has_db:
+            verifier = admin.pgconn.encrypt_password(
+                credential("app.password").encode("ascii"), APP_ROLE.encode("ascii"), b"scram-sha-256",
+            ).decode("ascii")
+            admin.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(sql.Identifier(APP_ROLE), sql.Literal(verifier)))
+            admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(DATABASE)))
+
+    role = sql.Identifier(APP_ROLE)
+    with admin_connect(DATABASE) as admin:
+        if not has_db:
+            admin.execute(sql.SQL("GRANT pg_read_all_settings TO {}").format(role))
+            admin.execute(sql.SQL("GRANT EXECUTE ON FUNCTION pg_catalog.pg_control_system() TO {}").format(role))
+            admin.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(role))
+            migrate(admin, bootstrap=True)
+            admin.execute(sql.SQL("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {}").format(role))
+            admin.execute(sql.SQL("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {}").format(role))
+
+
+def verify_database(*, manual=False):
+    with connect() as app:
+        if manual:
+            verify_serve_hba(app.execute("SHOW hba_file").fetchone()[0])
+        privileges = app.execute(
+            "SELECT rolsuper, rolcreatedb, rolcreaterole, "
+            "has_database_privilege(current_database(), 'CREATE'), "
+            "has_schema_privilege('public', 'CREATE') FROM pg_roles WHERE rolname = current_user"
+        ).fetchone()
+        if privileges != (False,) * 5:
+            raise RuntimeError("The application role has unexpected provisioning privileges")
+        tables = app.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
+        ).fetchall()
+        expected = {"users", "products", "cart_items", "orders", "order_fulfillments", "order_items"}
+        if {name for (name,) in tables} != expected:
+            raise RuntimeError("The verified database does not have the complete marketplace schema")
+    print(f"Verified PostgreSQL system {cluster_identifier()} at {HOST}:{PORT}, database {DATABASE}, role {APP_ROLE}.", flush=True)
+
+
+def probe(mode, identifier):
+    if mode == "expired-token":
+        print(jwt.encode({"sub": str(identifier), "exp": int(time.time()) - 60}, credential("jwt.secret"), algorithm="HS256"))
+        return
+    with connect() as conn, conn.transaction():
         if mode == "hold":
-            row = conn.execute("SELECT id FROM products WHERE id = %s FOR UPDATE", (product_id,)).fetchone()
-            if row is None:
+            if not conn.execute("SELECT id FROM products WHERE id = %s FOR UPDATE", (identifier,)).fetchone():
                 raise RuntimeError("Cannot lock missing test product")
             print("locked", flush=True)
             sys.stdin.read()
             return
-        row = conn.execute(
-            "SELECT to_jsonb(p) || jsonb_build_object('price', p.price::text) "
-            "FROM products p WHERE id = %s", (product_id,),
-        ).fetchone()
+        if mode == "order":
+            row = conn.execute(
+                "SELECT jsonb_build_object('total_price', o.total_price::text, 'currency', o.currency, "
+                "'payment_status', o.payment_status, 'cart_count', (SELECT count(*) FROM cart_items WHERE buyer_id=o.buyer_id), "
+                "'fulfillment_count', count(DISTINCT f.id), 'item_count', count(i.id), "
+                "'quantity', sum(i.quantity), 'stock_quantity', min(p.stock_quantity)) "
+                "FROM orders o JOIN order_fulfillments f ON f.order_id=o.id JOIN order_items i ON i.fulfillment_id=f.id "
+                "JOIN products p ON p.id=i.product_id WHERE o.id=%s GROUP BY o.id", (identifier,),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT to_jsonb(p) || jsonb_build_object('price', p.price::text) FROM products p WHERE id=%s",
+                (identifier,),
+            ).fetchone()
         print(json.dumps(row[0] if row else None))
 
 
-def free_ports():
-    for port in (DB_PORT, API_PORT, FRONTEND_PORT):
-        with socket.socket() as probe:
-            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
-                probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-            probe.bind((HOST, port))
-
-
-def initialize(password):
-    from app.models.user import User
-
-    with connect("postgres", password) as admin:
-        verify(admin, "postgres")
-        scram = admin.execute(
-            "SELECT auth_method FROM pg_hba_file_rules WHERE type LIKE 'host%' "
-            "AND address IN ('127.0.0.1', 'all', 'samehost', 'samenet') ORDER BY rule_number"
-        ).fetchall()
-        if not scram or any(method != ("scram-sha-256",) for method in scram):
-            raise RuntimeError("Loopback authentication is not SCRAM-only")
-        database = BASE_DB
-        while admin.execute("SELECT 1 FROM pg_database WHERE datname=%s", (database,)).fetchone():
-            database = f"{BASE_DB}_{secrets.token_hex(4)}"
-        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database)))
-
-    with connect(database, password) as conn:
-        for ddl in (
-            str(CreateTable(User.__table__).compile(dialect=dialect())),
-            (BACKEND / "migrations/001_create_products_and_cart_items.sql").read_text(),
-            (BACKEND / "migrations/002_add_product_availability.sql").read_text(),
-        ):
-            with conn.transaction():
-                verify(conn, database)
-                conn.execute(ddl)
-    print(f"Verified PostgreSQL 17.11 at {HOST}:{DB_PORT}; initialized {database}.", flush=True)
-    return database
-
-
-def run_browser(database, password):
-    frontend = BACKEND.parent / "frontend"
-    env = {
-        **tool_environment(), "DB_HOST": HOST, "PGHOSTADDR": HOST,
-        "DB_PORT": str(DB_PORT), "DB_USER": DB_USER,
-        "DB_NAME": database, "DB_PASSWORD": password, "JWT_SECRET_KEY": secrets.token_urlsafe(48),
-        "CORS_ORIGINS": FRONTEND_URL, "VITE_API_URL": API_URL, "VITE_DATA_MODE": "api",
-        "DRYLEAF_LIVE_API": API_URL, "DRYLEAF_PG_PYTHON": sys.executable,
-        "PYTHONDONTWRITEBYTECODE": "1", "PYTHON_DOTENV_DISABLED": "1",
-    }
-    command = [sys.executable, "-m", "uvicorn", "app.main:app", "--host", HOST, "--port", str(API_PORT)]
-    with subprocess.Popen(command, cwd=BACKEND, env=env) as api:
+@contextmanager
+def service(command, directory, environment, health_url):
+    with subprocess.Popen(command, cwd=directory, env=environment, stdin=subprocess.DEVNULL) as process:
         try:
             for _ in range(100):
-                if api.poll() is not None:
-                    raise RuntimeError("FastAPI exited during startup")
+                if process.poll() is not None:
+                    raise RuntimeError(f"The server for {health_url} exited during startup")
                 try:
-                    with urlopen(f"{API_URL}/db-check", timeout=1) as response:
-                        if json.load(response) != {"status": "connected", "database": database}:
-                            raise RuntimeError("FastAPI connected to an unexpected database")
+                    with urlopen(health_url, timeout=1) as response:
+                        readiness = response.read()
                     break
                 except OSError:
                     time.sleep(0.1)
             else:
-                raise RuntimeError("FastAPI database health check did not become ready")
-            print(f"Normal FastAPI entry point verified at {API_URL}/db-check.", flush=True)
+                raise RuntimeError(f"The server for {health_url} did not become ready")
+            yield process, readiness
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                process.wait(timeout=10)
+
+
+def run_website(mode):
+    frontend = BACKEND.parent / "frontend"
+    common = {**tool_environment(), "PYTHONDONTWRITEBYTECODE": "1", "PYTHON_DOTENV_DISABLED": "1"}
+    api_env = {
+        **common, "DB_HOST": HOST, "DB_PORT": str(PORT), "DB_USER": APP_ROLE, "DB_NAME": DATABASE,
+        "JWT_SECRET_KEY": credential("jwt.secret"), "CORS_ORIGINS": FRONTEND_URL,
+    }
+    browser_env = {
+        **common, "VITE_API_URL": API_URL, "VITE_DATA_MODE": "api", "VITE_MARKETPLACE_CURRENCY": "USD",
+        "DRYLEAF_LIVE_API": API_URL, "DRYLEAF_PG_PYTHON": sys.executable, "DRYLEAF_PG_DATABASE": DATABASE,
+    }
+    node = shutil.which("node") or "node"
+    api_command = [sys.executable, "-m", "uvicorn", "tests.final_integration_api:app", "--host", HOST, "--port", str(API_PORT)]
+    vite_command = [node, "node_modules/vite/bin/vite.js", "--host", HOST, "--port", str(FRONTEND_PORT), "--strictPort"]
+    with service(api_command, BACKEND, api_env, f"{API_URL}/db-check") as (api, response):
+        if json.loads(response) != {"status": "connected", "database": DATABASE}:
+            raise RuntimeError("FastAPI connected to an unexpected database")
+        with service(vite_command, frontend, browser_env, FRONTEND_URL) as (vite, _):
+            if mode == "serve":
+                stop = Event()
+
+                def wait_for_input():
+                    sys.stdin.readline()
+                    stop.set()
+
+                Thread(target=wait_for_input, daemon=True).start()
+                print(f"DryLeaf is ready at {FRONTEND_URL}. Press Enter to stop.", flush=True)
+                while api.poll() is None and vite.poll() is None:
+                    if stop.wait(0.25):
+                        return 0
+                raise RuntimeError("A DryLeaf server stopped unexpectedly")
             return subprocess.run(
-                [shutil.which("node") or "node", "node_modules/playwright/cli.js",
-                 "test", "--config", "playwright.postgres.config.js"],
-                cwd=frontend, env=env,
+                [node, "node_modules/playwright/cli.js", "test", "--config", "playwright.postgres.config.js"],
+                cwd=frontend, env=browser_env,
             ).returncode
-        finally:
-            if api.poll() is None:
-                api.terminate()
-                api.wait(timeout=10)
 
 
-def run(pg_bin):
-    clear_libpq_environment()
-    verify_dotenv_disabled()
-    # Only a fresh, stopped, repo-local test cluster may be started by this runner.
-    if not CLUSTER.is_dir() or CLUSTER.resolve() != CLUSTER or (CLUSTER / "postmaster.pid").exists():
-        raise RuntimeError("Expected the stopped Stage 03 cluster at its original directory")
-    free_ports()
-    postgres, pg_ctl = (str(pg_bin / (name + ".exe")) for name in ("postgres", "pg_ctl"))
+def run(mode):
+    cluster_identifier()
+    if (CLUSTER / "postmaster.pid").exists():
+        raise RuntimeError("Expected the stopped Final Integration cluster")
+    for port in (PORT, API_PORT, FRONTEND_PORT) if mode != "pytest" else (PORT,):
+        with socket.socket() as sock:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            sock.bind((HOST, port))
     tools = tool_environment()
-    version = subprocess.check_output([postgres, "--version"], text=True, env=tools).strip().split()[-1]
-    settings = [
-        subprocess.check_output([postgres, "-D", str(CLUSTER), "-C", key], text=True, env=tools).strip()
-        for key in ("listen_addresses", "port")
-    ]
-    if version != "17.11" or settings != [HOST, str(DB_PORT)]:
-        raise RuntimeError("Unexpected PostgreSQL version or loopback settings")
-
-    password = os.environ.get("DRYLEAF_STAGE06_DB_PASSWORD")
-    if not password:
-        from getpass import getpass
-        password = getpass("Stage 03 PostgreSQL password: ")
-    if not password:
-        raise RuntimeError("A cluster password is required")
-    subprocess.run(
-        [pg_ctl, "-D", str(CLUSTER), "-l", str(CLUSTER.parent / "stage06-server.log"), "-w", "start"],
-        check=True, env=tools,
-    )
-    try:
+    if mode == "serve":
+        configured_hba = subprocess.check_output(
+            [str(BIN / "postgres.exe"), "-D", str(CLUSTER), "-C", "hba_file"], env=tools, text=True,
+        ).strip()
+        verify_serve_hba(configured_hba)
+    with (ROOT / "postgres.log").open("ab") as log, subprocess.Popen(
+        [str(BIN / "postgres.exe"), "-D", str(CLUSTER), "-h", HOST, "-p", str(PORT)],
+        env=tools, stdout=log, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW,
+    ) as server:
+        pid_file = CLUSTER / "postmaster.pid"
         try:
-            with connect("postgres", secrets.token_urlsafe(32)):
-                raise RuntimeError("Unexpected successful authentication with an incorrect password")
-        except psycopg.OperationalError as error:
-            if "password authentication failed" not in str(error):
-                raise RuntimeError("Could not verify rejected PostgreSQL authentication") from None
-        return run_browser(initialize(password), password)
-    finally:
-        subprocess.run([pg_ctl, "-D", str(CLUSTER), "-w", "stop"], check=True, env=tools)
-
-
-@contextmanager
-def hostile_loopback_defaults(enabled):
-    if not enabled:
-        yield
-        return
-
-    # A TCP-only sentinel: never accepts credentials or acts as a database.
-    decoy = "127.0.0.2"
-    with socket.socket() as listener, tempfile.TemporaryDirectory() as directory:
-        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
-            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        listener.bind((decoy, DB_PORT))
-        listener.listen()
-        listener.setblocking(False)
-        service = Path(directory) / "pg_service.conf"
-        service.write_text(
-            f"[decoy]\nhost={decoy}\nhostaddr={decoy}\nport={DB_PORT}\ndbname=decoy\n",
-            encoding="ascii",
-        )
-        overrides = {
-            "PGHOST": decoy, "PGHOSTADDR": decoy, "PGPORT": str(DB_PORT),
-            "PGDATABASE": "decoy", "PGUSER": "decoy", "PGSERVICE": "decoy",
-            "PGSERVICEFILE": str(service), "PGOPTIONS": "-c search_path=decoy",
-            "PGPASSFILE": str(Path(directory) / "unused-password-file"),
-            "PGPASSWORD": "not-a-real-password", "DB_HOST": decoy,
-            "DB_PORT": str(DB_PORT), "DB_NAME": "decoy", "DB_USER": "decoy",
-            "DATABASE_URL": f"postgresql://{decoy}:{DB_PORT}/decoy",
-            "PYTHON_DOTENV_DISABLED": "0",
-        }
-        os.environ.update(overrides)
-        try:
-            yield
-        finally:
-            try:
-                peer, _ = listener.accept()
-            except BlockingIOError:
-                print("Adversarial check: zero TCP connections reached the loopback decoy.", flush=True)
+            for _ in range(100):
+                if server.poll() is not None:
+                    raise RuntimeError("Final Integration PostgreSQL exited during startup")
+                if pid_file.is_file():
+                    status = pid_file.read_text(encoding="utf-8").splitlines()
+                    if len(status) >= 8 and status[0] == str(server.pid) and status[7].strip() == "ready":
+                        break
+                time.sleep(0.1)
             else:
-                peer.close()
-                raise RuntimeError("A database connection reached the loopback decoy")
+                raise RuntimeError("Final Integration PostgreSQL did not become ready")
+            if mode == "serve":
+                verify_rejected_password(DATABASE, APP_ROLE)
+                verify_database(manual=True)
+            else:
+                initialize_database()
+                verify_database()
+            if mode == "pytest":
+                return subprocess.run(
+                    [sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"], cwd=BACKEND,
+                    env={**tools, "DRYLEAF_FINAL_PG_TESTS": "1", "PYTHON_DOTENV_DISABLED": "1", "PYTHONDONTWRITEBYTECODE": "1"},
+                ).returncode
+            return run_website(mode)
+        finally:
+            if server.poll() is None:
+                if pid_file.is_file() and pid_file.read_text(encoding="utf-8").splitlines()[:1] == [str(server.pid)]:
+                    subprocess.run([str(BIN / "pg_ctl.exe"), "-D", str(CLUSTER), "-w", "stop"], check=True, env=tools)
+                else:
+                    server.terminate()
+                server.wait(timeout=10)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pg-bin", type=Path)
-    parser.add_argument("--check-overrides", action="store_true")
-    parser.add_argument("--probe", choices=("read", "hold"))
+    parser.add_argument("--mode", choices=("pytest", "browser", "serve"), default="browser")
+    parser.add_argument("--probe", choices=("read", "hold", "order", "expired-token"))
     parser.add_argument("--product-id", type=int)
     args = parser.parse_args()
-    sys.path.insert(0, str(BACKEND))
-    if args.probe and args.product_id is not None:
-        clear_libpq_environment()
-        database_probe(args.probe, args.product_id)
-    elif args.pg_bin and not args.probe:
-        with hostile_loopback_defaults(args.check_overrides):
-            result = run(args.pg_bin.resolve())
-        sys.exit(result)
+    clear_pg_environment()
+    os.environ["PYTHON_DOTENV_DISABLED"] = "1"
+    if args.probe:
+        if args.product_id is None:
+            parser.error("Probe requires an identifier")
+        probe(args.probe, args.product_id)
     else:
-        parser.error("Provide --pg-bin, or --probe and --product-id from the browser runner.")
+        try:
+            sys.exit(run(args.mode))
+        except KeyboardInterrupt:
+            print("DryLeaf runner stopped.", flush=True)

@@ -8,7 +8,10 @@ function readAttempt(storageKey) {
   if (!storageKey) return null
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey))
-    return saved?.key && saved.deliveryHash && saved.cart ? saved : null
+    return typeof saved?.key === 'string' &&
+      typeof saved.deliveryHash === 'string'
+      ? { key: saved.key, deliveryHash: saved.deliveryHash }
+      : null
   } catch {
     return null
   }
@@ -88,49 +91,49 @@ function BuyerCart({ enabled, buyerId, request, children }) {
     }
   }
 
-  async function checkout(delivery, cartSignature) {
+  async function checkout(delivery, { cartSignature, replayOnly = false }) {
     return mutate(async () => {
-      const normalizedDelivery = JSON.stringify(delivery)
-      const cart = JSON.stringify(cartSignature)
-      const recovering = cartSignature.length === 0
-      const signature = JSON.stringify([delivery, cartSignature])
-      const deliveryHash = crypto.subtle
-        ? await hashDelivery(normalizedDelivery)
-        : null
+      const deliveryHash = await hashDelivery(JSON.stringify(delivery))
       if (!active.current) throw new Error('Your checkout session has ended.')
-      const matchingAttempt =
-        deliveryHash && savedAttempt?.deliveryHash === deliveryHash
-      if (recovering && !matchingAttempt)
+      if (replayOnly && savedAttempt?.deliveryHash !== deliveryHash)
         throw new Error(
           'Enter the same delivery information to recover your checkout.',
         )
+      if (!replayOnly && savedAttempt)
+        throw new Error(
+          'Recover your previous checkout before placing a new order.',
+        )
 
-      if (checkoutAttempt.current?.signature !== signature) {
-        const reuse =
-          matchingAttempt && (recovering || savedAttempt.cart === cart)
-        const key = reuse ? savedAttempt.key : crypto.randomUUID()
-        checkoutAttempt.current = { signature, key }
-      }
-      if (deliveryHash && !recovering) {
-        const attempt = { key: checkoutAttempt.current.key, deliveryHash, cart }
-        saveAttempt(storageKey, attempt)
-        setSavedAttempt(attempt)
+      let attempt = savedAttempt
+      if (!replayOnly) {
+        const signature = JSON.stringify([deliveryHash, cartSignature])
+        if (checkoutAttempt.current?.signature !== signature)
+          checkoutAttempt.current = { signature, key: crypto.randomUUID() }
+        attempt = { key: checkoutAttempt.current.key, deliveryHash }
       }
 
+      function remember(value) {
+        saveAttempt(storageKey, value)
+        setSavedAttempt(value)
+      }
+      remember(attempt)
       let order
       try {
         order = await cartApi.checkout(
           request,
           delivery,
-          checkoutAttempt.current.key,
-          recovering,
+          attempt.key,
+          replayOnly,
         )
       } catch (error) {
-        if (recovering && error.status === 404) {
+        if (!active.current) throw error
+        if (replayOnly && error.status === 404) {
           checkoutAttempt.current = null
-          saveAttempt(storageKey, null)
-          setSavedAttempt(null)
+          remember(null)
           refresh()
+        } else if (!replayOnly && [409, 422].includes(error.status)) {
+          // These checkout responses reject creation before the order is committed.
+          remember(null)
         }
         throw error
       }
@@ -138,10 +141,11 @@ function BuyerCart({ enabled, buyerId, request, children }) {
         throw new Error(
           'The order response could not be verified. Try again with the same delivery information.',
         )
-      checkoutAttempt.current = null
-      saveAttempt(storageKey, null)
-      setSavedAttempt(null)
-      setConfirmedOrder(order)
+      if (active.current) {
+        checkoutAttempt.current = null
+        remember(null)
+        setConfirmedOrder(order)
+      }
       return order
     })
   }
@@ -152,7 +156,7 @@ function BuyerCart({ enabled, buyerId, request, children }) {
         enabled,
         pending,
         confirmedOrder,
-        canRecoverCheckout: Boolean(savedAttempt && crypto.subtle),
+        canRecoverCheckout: Boolean(savedAttempt),
         loading: resource.loading,
         error: resource.error,
         data: enabled && !resource.loading ? resource.data : null,

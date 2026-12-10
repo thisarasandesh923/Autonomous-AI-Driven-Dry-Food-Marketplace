@@ -106,6 +106,8 @@ variant contract. It is not the integration suite for the current backend.
 
 ## PostgreSQL full-stack verification (Windows)
 
+The commands in this section document the historical Seller test run. For the current harness and dedicated cluster, follow [Final Integration testing](ORDER_INTEGRATION.md#tests).
+
 From `backend/`, with the existing dedicated Stage 03 cluster stopped,
 PostgreSQL 17.11 installed, backend/frontend dependencies installed, and
 Edge available:

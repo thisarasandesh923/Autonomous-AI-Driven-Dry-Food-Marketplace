@@ -117,7 +117,7 @@ afterEach(() => {
 
 function open(path) {
   window.history.replaceState(null, '', path)
-  render(<App />)
+  return render(<App />)
 }
 
 it('adds a canonical product and refreshes quantity, totals, updates and removal', async () => {
@@ -191,32 +191,132 @@ it('validates delivery and retries checkout with the same key after a lost respo
     new Promise((resolve) => {
       completeOrder = resolve
     })
-  fireEvent.click(confirm)
-  expect(confirm).toBeDisabled()
-  fireEvent.click(confirm)
+  const recover = screen.getByRole('button', { name: 'Recover order' })
+  fireEvent.click(recover)
+  expect(recover).toBeDisabled()
+  fireEvent.click(recover)
   await waitFor(() => expect(orderCalls()).toHaveLength(3))
   const orders = orderCalls()
   expect(orders[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
   expect(orders[1]).toEqual(orders[0])
-  expect(orders[2]).toEqual(orders[0])
+  expect(orders[2]).toEqual({
+    ...orders[0],
+    headers: { ...orders[0].headers, 'Idempotency-Replay-Only': 'true' },
+  })
   expect(orders[1].body).toEqual({ delivery, payment_method: 'TEST_PAYMENT' })
   quantity = 0
   completeOrder(
     Response.json(
-      { id: 101, payment_status: 'TEST_CONFIRMED', total_price: '25.00' },
+      { id: 101, payment_status: 'NOT_PAID', total_price: '25.00' },
       { status: 201 },
     ),
   )
   expect(
     await screen.findByRole('heading', { name: 'Order #101 created' }),
   ).toBeVisible()
-  expect(screen.getByText(/TEST_CONFIRMED/)).toBeVisible()
+  expect(screen.getByText(/NOT_PAID/)).toBeVisible()
   expect(window.location.pathname).toBe('/buyer/checkout/confirmation/101')
   await waitFor(() =>
     expect(
       screen.getByRole('link', { name: 'Shopping cart, 0 packs' }),
     ).toBeVisible(),
   )
+})
+
+it('keeps the unresolved attempt across reload, a changed cart and expired authentication', async () => {
+  quantity = 2
+  orderResult = () => {
+    throw new TypeError('Response lost')
+  }
+  const first = open('/buyer/checkout')
+  const confirm = await screen.findByRole('button', { name: 'Confirm order' })
+  fillDelivery()
+  fireEvent.click(confirm)
+  await screen.findByText(/Unable to reach DryLeaf/)
+  const original = orderCalls()[0]
+  first.unmount()
+
+  quantity = 3
+  listing = { ...product, id: 8, name: 'New cart item' }
+  orderResult = () =>
+    Response.json({ detail: 'Expired session' }, { status: 401 })
+  const expired = open('/buyer/checkout')
+  const recover = await screen.findByRole('button', { name: 'Recover order' })
+  expect(await screen.findByText('New cart item')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Confirm order' })).toBeNull()
+  fillDelivery({ ...validDelivery, City: 'Different city' })
+  fireEvent.click(recover)
+  await screen.findByText(/Enter the same delivery information/)
+  expect(orderCalls()).toHaveLength(1)
+  fillDelivery()
+  fireEvent.click(recover)
+  await screen.findByRole('heading', { name: 'Welcome back' })
+  expect(orderCalls()[1].headers['Idempotency-Key']).toBe(
+    original.headers['Idempotency-Key'],
+  )
+  expired.unmount()
+
+  sessionStorage.setItem('dryleaf.access_token', 'other-buyer-test')
+  respond('GET', '/auth/me', () => Response.json({ id: 2, role: 'buyer' }))
+  const otherBuyer = open('/buyer/checkout')
+  await screen.findByRole('button', { name: 'Confirm order' })
+  expect(screen.queryByRole('button', { name: 'Recover order' })).toBeNull()
+  otherBuyer.unmount()
+
+  sessionStorage.setItem('dryleaf.access_token', 'buyer-test')
+  respond('GET', '/auth/me', () => Response.json({ id: 1, role: 'buyer' }))
+  orderResult = () =>
+    Response.json({ id: 101, payment_status: 'NOT_PAID', total_price: '25.00' })
+  open('/buyer/checkout')
+  const retry = await screen.findByRole('button', { name: 'Recover order' })
+  fillDelivery()
+  fireEvent.click(retry)
+  await screen.findByRole('heading', { name: 'Order #101 created' })
+  expect(orderCalls()[2]).toEqual({
+    ...original,
+    headers: { ...original.headers, 'Idempotency-Replay-Only': 'true' },
+  })
+  expect(
+    await screen.findByRole('link', { name: 'Shopping cart, 3 packs' }),
+  ).toBeVisible()
+})
+
+it('only creates a new order on explicit confirmation after replay finds no order', async () => {
+  quantity = 2
+  orderResult = () => {
+    throw new TypeError('Request lost')
+  }
+  open('/buyer/checkout')
+  const confirm = await screen.findByRole('button', { name: 'Confirm order' })
+  fillDelivery()
+  fireEvent.click(confirm)
+  await screen.findByText(/Unable to reach DryLeaf/)
+  const recover = await screen.findByRole('button', { name: 'Recover order' })
+  orderResult = () =>
+    Response.json(
+      { detail: 'No order was placed for this checkout' },
+      { status: 404 },
+    )
+  fireEvent.click(recover)
+  await screen.findByText('No order was placed for this checkout')
+  const newConfirm = await screen.findByRole('button', {
+    name: 'Confirm order',
+  })
+  expect(orderCalls()).toHaveLength(2)
+  expect(orderCalls()[1].headers['Idempotency-Replay-Only']).toBe('true')
+  expect(await screen.findByText('Total (2 packs) · 25.00')).toBeVisible()
+  fillDelivery()
+  orderResult = () =>
+    Response.json(
+      { id: 102, payment_status: 'NOT_PAID', total_price: '25.00' },
+      { status: 201 },
+    )
+  fireEvent.click(newConfirm)
+  await screen.findByRole('heading', { name: 'Order #102 created' })
+  expect(orderCalls()[2].headers['Idempotency-Key']).not.toBe(
+    orderCalls()[0].headers['Idempotency-Key'],
+  )
+  expect(orderCalls()[2].headers['Idempotency-Replay-Only']).toBeUndefined()
 })
 
 it('redirects unauthenticated checkout and does not request cart data', async () => {

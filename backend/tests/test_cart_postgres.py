@@ -1,73 +1,29 @@
-﻿"""Opt-in concurrency checks using a newly initialized, loopback-only cluster."""
+﻿"""Cart concurrency checks against the approved Final Integration cluster."""
 
 from concurrent.futures import ThreadPoolExecutor
 import os
-from pathlib import Path
-import secrets
-import socket
-import subprocess
 from threading import Barrier
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select, text
-from sqlalchemy.engine import URL
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from test_cart import app, buyer, dependencies, headers, product, seller, user
 from app.models.cart_item import CartItem
 from app.models.product import Product
-from app.models.user import User
+from tests.final_postgres import isolated_engine
 
 
 @pytest.fixture
-def postgres_cart(tmp_path, monkeypatch):
-    binaries = os.environ.get("DRYLEAF_CART_PG_BIN")
-    if not binaries:
-        pytest.skip("Set DRYLEAF_CART_PG_BIN to the PostgreSQL binaries directory")
-    bin_dir = Path(binaries).resolve()
-    cluster = tmp_path / "cluster"
-    password_file = tmp_path / "password"
-    password = secrets.token_hex(32)
-    password_file.write_text(password + "\n", encoding="ascii")
-
-    def pg(command, *args):
-        program = bin_dir / (command + (".exe" if os.name == "nt" else ""))
-        subprocess.run([str(program), *map(str, args)], check=True, timeout=60)
-
-    pg(
-        "initdb", "-D", cluster, "-U", "cart_test",
-        "--auth=scram-sha-256", f"--pwfile={password_file}",
-        "--locale=C", "--encoding=UTF8",
-    )
-    password_file.unlink()
-
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    options = f"-h 127.0.0.1 -p {port}"
-    if os.name != "nt":
-        options += " -k ''"
-    pg("pg_ctl", "-D", cluster, "-l", tmp_path / "postgres.log", "-o", options, "-w", "start")
-    db = create_engine(
-        URL.create("postgresql+psycopg", "cart_test", password, "127.0.0.1", port, "postgres"),
-        connect_args={"options": "-c lock_timeout=5000 -c statement_timeout=10000"},
-    )
-    try:
-        with db.begin() as connection:
-            directory = connection.scalar(text("SHOW data_directory"))
-            assert Path(directory).resolve() == cluster.resolve()
-            User.__table__.create(connection)
-            migrations = Path(__file__).resolve().parents[1] / "migrations"
-            for name in ("001_create_products_and_cart_items.sql", "002_add_product_availability.sql"):
-                connection.exec_driver_sql((migrations / name).read_text())
+def postgres_cart(monkeypatch):
+    if os.getenv("DRYLEAF_FINAL_PG_TESTS") != "1":
+        pytest.skip("Use the Final Integration PostgreSQL test runner")
+    with isolated_engine() as db:
         for module in (dependencies, seller, buyer):
             monkeypatch.setattr(module, "engine", db)
         with TestClient(app) as api:
             yield api, db
-    finally:
-        db.dispose()
-        pg("pg_ctl", "-D", cluster, "-m", "fast", "-w", "stop")
 
 
 def test_concurrent_adds_serialize_and_preserve_inventory(postgres_cart):

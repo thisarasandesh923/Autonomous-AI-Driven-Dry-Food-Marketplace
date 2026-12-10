@@ -1,17 +1,13 @@
-"""Orders API tests. Set DRYLEAF_ORDERS_TEST_DSN to also run against isolated PostgreSQL."""
+"""Orders API tests against SQLite and the approved disposable PostgreSQL cluster."""
 
 import os
-import re
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from pathlib import Path
 from time import monotonic, sleep
-from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, func, select, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
@@ -25,12 +21,12 @@ from app.models.order import Order
 from app.models.order_fulfillment import OrderFulfillment
 from app.models.order_item import OrderItem
 from app.models.product import Product
-from app.models.user import Base, User
+from app.models.user import Base
 from app.routers import buyer, orders, seller
 from test_cart import headers, product, user
+from tests.final_postgres import isolated_engine
 
 
-MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
 BODY = {
     "delivery": {
         "recipient_name": "Test Recipient",
@@ -46,41 +42,10 @@ BODY = {
 
 @pytest.fixture
 def postgres():
-    dsn = os.environ.get("DRYLEAF_ORDERS_TEST_DSN")
-    if not dsn:
-        pytest.skip("Set DRYLEAF_ORDERS_TEST_DSN for PostgreSQL coverage")
-    url = make_url(dsn)
-    if (
-        url.drivername != "postgresql+psycopg"
-        or url.host != "127.0.0.1"
-        or not url.port
-        or not re.fullmatch(r"dryleaf_orders_test(?:_[a-z0-9]+)?", url.database or "")
-        or url.query
-    ):
-        pytest.fail("Use a dedicated loopback dryleaf_orders_test database with an explicit port")
-
-    schema = f"orders_test_{uuid4().hex}"
-    admin = create_engine(url, connect_args={"hostaddr": url.host})
-    with admin.begin() as conn:
-        assert conn.scalar(text("SELECT current_database()")) == url.database
-        conn.exec_driver_sql(f"CREATE SCHEMA {schema}")
-
-    db = create_engine(url, connect_args={
-        "hostaddr": url.host,
-        "options": f"-c search_path={schema},pg_catalog -c statement_timeout=12000",
-        "application_name": schema,
-    })
-    try:
-        with db.begin() as conn:
-            User.__table__.create(conn)
-            for migration in sorted(MIGRATIONS.glob("00[1-3]_*.sql")):
-                conn.exec_driver_sql(migration.read_text(encoding="utf-8"))
+    if os.getenv("DRYLEAF_FINAL_PG_TESTS") != "1":
+        pytest.skip("Use the Final Integration PostgreSQL test runner")
+    with isolated_engine() as db:
         yield db
-    finally:
-        db.dispose()
-        with admin.begin() as conn:
-            conn.exec_driver_sql(f"DROP SCHEMA {schema} CASCADE")
-        admin.dispose()
 
 
 @pytest.fixture(params=["sqlite", "postgres"])

@@ -1,5 +1,4 @@
-import { livePrice } from '../../features/catalogue/apiService'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { navigate } from '../../app/navigation'
 import { Link } from '../../components/Link'
 import { Notice, RequestState } from '../../components/marketplace/States'
@@ -26,8 +25,9 @@ export function CheckoutPage() {
   const { refresh } = cart
   const [failure, setFailure] = useState(null)
   const active = useRef(false)
-  const recovering = cart.canRecoverCheckout && cart.data?.items.length === 0
-  useEffect(() => {
+  const recovering = cart.canRecoverCheckout
+  const unavailable = cart.data?.items.some(cartItemIssue)
+  useLayoutEffect(() => {
     active.current = true
     refresh()
     return () => {
@@ -39,8 +39,7 @@ export function CheckoutPage() {
     event.preventDefault()
     if (
       cart.pending ||
-      (!cart.data?.items.length && !recovering) ||
-      cart.data.items.some(cartItemIssue)
+      (!recovering && (!cart.data?.items.length || unavailable))
     )
       return
     const form = new FormData(event.currentTarget)
@@ -64,11 +63,13 @@ export function CheckoutPage() {
     }
     setFailure(null)
     try {
-      const signature = cart.data.items.map(({ id, quantity }) => [
-        id,
-        quantity,
-      ])
-      const order = await cart.checkout(delivery, signature)
+      const order = await cart.checkout(delivery, {
+        replayOnly: recovering,
+        cartSignature: cart.data?.items.map(({ id, quantity }) => [
+          id,
+          quantity,
+        ]),
+      })
       if (active.current)
         navigate(`/buyer/checkout/confirmation/${order.id}`, { replace: true })
     } catch (error) {
@@ -85,74 +86,70 @@ export function CheckoutPage() {
         error={cart.error}
         retry={cart.refresh}
       >
-        {cart.data &&
-          (cart.data.items.length || recovering ? (
-            <>
-              {recovering ? (
-                <Notice>
-                  Enter the same delivery information to check whether your
-                  previous order was placed.
-                </Notice>
-              ) : (
-                <CartSummary data={cart.data} />
-              )}
-              {cart.data.items.some(cartItemIssue) ? (
-                <Notice error>
-                  Update or remove unavailable items in your cart.
-                </Notice>
-              ) : (
-                <form className="market-panel max-w-xl" onSubmit={submit}>
-                  <h2>Delivery information</h2>
-                  <fieldset className="grid gap-3" disabled={cart.pending}>
-                    <legend className="sr-only">Delivery address</legend>
-                    {deliveryFields.map(
-                      ([field, label, maxLength, autoComplete]) => {
-                        const error = failure?.fields?.[field]
-                        return (
-                          <div key={field}>
-                            <label className="grid gap-1">
-                              {label}
-                              <input
-                                className="market-outline w-full text-left"
-                                name={field}
-                                type={field === 'phone' ? 'tel' : 'text'}
-                                autoComplete={autoComplete}
-                                maxLength={maxLength}
-                                required={field !== 'address_line_2'}
-                                aria-invalid={Boolean(error)}
-                                aria-describedby={
-                                  error ? `${field}-error` : undefined
-                                }
-                              />
-                            </label>
-                            {error && (
-                              <small id={`${field}-error`}>{error}</small>
-                            )}
-                          </div>
-                        )
-                      },
-                    )}
-                  </fieldset>
-                  <h2>Payment</h2>
-                  <p>Test payment is simulated. No money will be charged.</p>
-                  {failure && <Notice error>{failure.message}</Notice>}
-                  <button className="market-primary" disabled={cart.pending}>
-                    {cart.pending
-                      ? 'Submitting order…'
-                      : recovering
-                        ? 'Recover order'
-                        : 'Confirm order'}
-                  </button>
-                </form>
-              )}
-            </>
-          ) : (
-            <>
-              {failure && <Notice error>{failure.message}</Notice>}
-              <Notice>Your cart is empty.</Notice>
-            </>
-          ))}
+        {cart.data?.items.length > 0 && <CartSummary data={cart.data} />}
+        {cart.data?.items.length === 0 && !recovering && (
+          <Notice>Your cart is empty.</Notice>
+        )}
       </RequestState>
+      {cart.data?.items.length || recovering ? (
+        <>
+          {recovering && (
+            <Notice>
+              Enter the original delivery information to recover your previous
+              order. Your current cart will stay as it is.
+            </Notice>
+          )}
+          {!recovering && unavailable ? (
+            <Notice error>
+              Update or remove unavailable items in your cart.
+            </Notice>
+          ) : (
+            <form className="market-panel max-w-xl" onSubmit={submit}>
+              <h2>Delivery information</h2>
+              <fieldset className="grid gap-3" disabled={cart.pending}>
+                <legend className="sr-only">Delivery address</legend>
+                {deliveryFields.map(
+                  ([field, label, maxLength, autoComplete]) => {
+                    const error = failure?.fields?.[field]
+                    return (
+                      <div key={field}>
+                        <label className="grid gap-1">
+                          {label}
+                          <input
+                            className="market-outline w-full text-left"
+                            name={field}
+                            type={field === 'phone' ? 'tel' : 'text'}
+                            autoComplete={autoComplete}
+                            maxLength={maxLength}
+                            required={field !== 'address_line_2'}
+                            aria-invalid={Boolean(error)}
+                            aria-describedby={
+                              error ? `${field}-error` : undefined
+                            }
+                          />
+                        </label>
+                        {error && <small id={`${field}-error`}>{error}</small>}
+                      </div>
+                    )
+                  },
+                )}
+              </fieldset>
+              <h2>Payment</h2>
+              <p>Test payment is simulated. No money will be charged.</p>
+              {failure && <Notice error>{failure.message}</Notice>}
+              <button className="market-primary" disabled={cart.pending}>
+                {cart.pending
+                  ? 'Checking order…'
+                  : recovering
+                    ? 'Recover order'
+                    : 'Confirm order'}
+              </button>
+            </form>
+          )}
+        </>
+      ) : (
+        failure && <Notice error>{failure.message}</Notice>
+      )}
     </BuyerLayout>
   )
 }
@@ -185,7 +182,7 @@ export function CheckoutConfirmationPage({ orderId }) {
               {order.currency ? (
                 <Amount value={order.total_price} currency={order.currency} />
               ) : (
-                livePrice(order.total_price)
+                order.total_price
               )}
               . Test payment status {order.payment_status}.
             </Notice>

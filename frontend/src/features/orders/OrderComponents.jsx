@@ -36,6 +36,7 @@ export function Amount({ value, currency }) {
   return new Intl.NumberFormat(undefined, {
     style: 'currency',
     currency,
+    currencyDisplay: 'code',
   }).format(value)
 }
 
