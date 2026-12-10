@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { LoginPage } from '../pages/LoginPage'
 import { lazy, Suspense } from 'react'
 import { RegisterPage } from '../pages/RegisterPage'
@@ -8,6 +8,14 @@ import { ProductDetailsPage } from '../pages/buyer/ProductDetailsPage'
 import { SellerDashboardPage } from '../pages/seller/SellerDashboardPage'
 import { SellerProductsPage } from '../pages/seller/SellerProductsPage'
 import { SellerProductFormPage } from '../pages/seller/SellerProductFormPage'
+import {
+  BuyerOrdersPage,
+  SellerOrdersPage,
+} from '../features/orders/OrdersPage'
+import {
+  BuyerOrderDetailsPage,
+  SellerOrderDetailsPage,
+} from '../features/orders/OrderDetailsPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { AuthProvider } from '../features/auth/AuthProvider'
 import { dashboardPath, useAuth } from '../features/auth/AuthContext'
@@ -31,10 +39,12 @@ function Routes() {
     path === '/seller/products' ||
     path === '/seller/products/new' ||
     editProduct
+  const buyerOrder = /^\/buyer\/orders(?:\/([1-9]\d*))?$/.exec(path)
+  const sellerOrder = /^\/seller\/orders(?:\/([1-9]\d*))?$/.exec(path)
   const protectedRole =
-    path === '/seller/dashboard' || sellerProductPage
+    path === '/seller/dashboard' || sellerProductPage || sellerOrder
       ? 'seller'
-      : path === '/buyer/dashboard'
+      : path === '/buyer/dashboard' || buyerOrder
         ? 'buyer'
         : null
   const destination = auth.user ? dashboardPath(auth.user.role) : '/login'
@@ -76,6 +86,24 @@ function Routes() {
         key={`${auth.user.id}:${path}`}
         productId={editProduct?.[1]}
       />
+    )
+  if (buyerOrder)
+    return buyerOrder[1] ? (
+      <BuyerOrderDetailsPage
+        key={`${auth.user.id}:${path}`}
+        id={buyerOrder[1]}
+      />
+    ) : (
+      <BuyerOrdersPage key={auth.user.id} />
+    )
+  if (sellerOrder)
+    return sellerOrder[1] ? (
+      <SellerOrderDetailsPage
+        key={`${auth.user.id}:${path}`}
+        id={sellerOrder[1]}
+      />
+    ) : (
+      <SellerOrdersPage key={auth.user.id} />
     )
   if (protectedRole === 'seller') return <SellerDashboardPage />
   if (protectedRole === 'buyer') return <DashboardPage />

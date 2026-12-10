@@ -60,6 +60,31 @@ it('sends PATCH JSON and handles an empty successful response', async () => {
   )
 })
 
+it('sends the checkout idempotency key alongside the buyer token', async () => {
+  const fetch = vi.fn(async () => new Response('{"id":101}', { status: 201 }))
+  vi.stubGlobal('fetch', fetch)
+  await expect(
+    api.post(
+      '/buyer/orders',
+      { payment_method: 'TEST_PAYMENT' },
+      {
+        token: 'buyer-token',
+        idempotencyKey: 'checkout-101',
+      },
+    ),
+  ).resolves.toEqual({ id: 101 })
+  expect(fetch).toHaveBeenCalledWith(
+    expect.stringContaining('/buyer/orders'),
+    expect.objectContaining({
+      method: 'POST',
+      headers: expect.objectContaining({
+        Authorization: 'Bearer buyer-token',
+        'Idempotency-Key': 'checkout-101',
+      }),
+    }),
+  )
+})
+
 it('does not swallow an aborted response body', async () => {
   const abort = new DOMException('Aborted', 'AbortError')
   vi.stubGlobal(

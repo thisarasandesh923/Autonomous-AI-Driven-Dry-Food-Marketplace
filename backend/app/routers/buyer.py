@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import require_role
 from app.db.database import engine
+from app.db.locks import lock_buyer
 from app.models.cart_item import CartItem
 from app.models.product import Product
 from app.schemas.cart import CartItemAdd, CartItemRead, CartProduct, CartRead
@@ -47,12 +48,12 @@ def add_cart_item(
 ):
     buyer_id = current_user["id"]
 
-    # Locking the product serializes concurrent adds of the same product in PostgreSQL.
-    # The unique constraint remains the final safeguard if another writer races us.
+    # Match checkout: buyer first, then product, then cart item.
     for attempt in range(2):
         with Session(engine) as session:
             try:
                 with session.begin():
+                    lock_buyer(session, buyer_id)
                     product = session.scalar(
                         select(Product)
                         .where(Product.id == data.product_id)

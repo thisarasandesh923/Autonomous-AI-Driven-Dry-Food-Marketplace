@@ -11,7 +11,13 @@ export class ApiError extends Error {
 async function request(
   method,
   path,
-  { body, token, signal, fieldAliases = { name: 'fullName' } } = {},
+  {
+    body,
+    token,
+    signal,
+    idempotencyKey,
+    fieldAliases = { name: 'fullName' },
+  } = {},
 ) {
   let response
   try {
@@ -22,6 +28,7 @@ async function request(
         Accept: 'application/json',
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     })
