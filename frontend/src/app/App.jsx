@@ -24,7 +24,7 @@ function Routes() {
   const location = useLocation()
   const path = location.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
   const [registered, setRegistered] = useState(false)
-  const publicProduct = path === '/products' || /^\/products\/[^/]+$/.test(path)
+  const productRoute = path === '/products' || /^\/products\/[^/]+$/.test(path)
   const authPage = ['/', '/login', '/register'].includes(path)
   const editProduct = /^\/seller\/products\/([1-9]\d*)\/edit$/.exec(path)
   const sellerProductPage =
@@ -34,7 +34,7 @@ function Routes() {
   const protectedRole =
     path === '/seller/dashboard' || sellerProductPage
       ? 'seller'
-      : path === '/buyer/dashboard'
+      : path === '/buyer/dashboard' || (productRoute && !demoEnabled)
         ? 'buyer'
         : null
   const destination = auth.user ? dashboardPath(auth.user.role) : '/login'
@@ -46,11 +46,17 @@ function Routes() {
   useEffect(() => {
     if (redirect) navigate(destination, { replace: true })
   }, [redirect, destination])
-  if (publicProduct)
+  if (
+    productRoute &&
+    (demoEnabled || (!auth.loading && !auth.error && !redirect))
+  )
     return path === '/products' ? (
-      <CataloguePage />
+      <CataloguePage key={auth.user?.id} />
     ) : (
-      <ProductDetailsPage key={path} id={path.split('/')[2]} />
+      <ProductDetailsPage
+        key={`${auth.user?.id}:${path}`}
+        id={path.split('/')[2]}
+      />
     )
   if (demoEnabled && path === '/demo/seller/dashboard')
     return (
