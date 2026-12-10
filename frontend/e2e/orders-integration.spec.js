@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 
 const live = process.env.DRYLEAF_LIVE_API
+const python = process.env.DRYLEAF_PG_PYTHON
+if (live && (!python || process.env.VITE_DATA_MODE !== 'api' || process.env.VITE_API_URL !== live)) {
+  throw new Error('Live order tests require the PostgreSQL runner and explicit API mode.')
+}
 test.skip(!live, 'Requires the isolated DryLeaf PostgreSQL integration API')
 test.use({ trace: 'off' })
 
@@ -61,6 +66,14 @@ test('buyer recovers a checkout after a lost response and tracks seller fulfillm
   const sellerPage = await browser.newPage({ baseURL })
   try {
     await signIn(buyerPage, buyer)
+    const catalogueResponse = buyerPage.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return url.origin === live && url.pathname === '/products' && response.ok()
+    })
+    await buyerPage.goto('/products?search=Dried+Pineapple')
+    const catalogue = await (await catalogueResponse).json()
+    expect(catalogue.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: productId })]))
+    await expect(buyerPage.locator(`a[href="/products/${productId}"]`).first()).toBeVisible()
     await buyerPage.getByRole('link', { name: 'My Orders' }).click()
     await expect(buyerPage.getByText('No orders to show.')).toBeVisible()
     await buyerPage.goto(`/products/${productId}`)
@@ -147,6 +160,13 @@ test('buyer recovers a checkout after a lost response and tracks seller fulfillm
       headers: { Authorization: `Bearer ${sellerToken}` },
     })
     expect((await deducted.json()).items[0].stock_quantity).toBe(4)
+    const persisted = execFileSync(python, [
+      '../backend/tests/postgres_fullstack.py', '--probe', 'order', '--product-id', String(orderId),
+    ], { encoding: 'utf8' })
+    expect(JSON.parse(persisted)).toEqual({
+      total_price: '25.00', currency: 'USD', payment_status: 'NOT_PAID',
+      cart_count: 0, fulfillment_count: 1, item_count: 1, quantity: 2, stock_quantity: 4,
+    })
     await expect(buyerPage.getByText('Order Test Recipient')).toBeVisible()
     await expect(
       buyerPage.getByText('Dried Pineapple', { exact: true }),

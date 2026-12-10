@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { createHmac, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { expect, test } from '@playwright/test'
 
@@ -392,19 +392,9 @@ test('validation, real network failure, duplicate pending edit and expired sessi
   expect(stored(product.id).name).toBe('Saved once')
   expect(patchRequests).toEqual([`${live}/seller/products/${product.id}`])
 
-  const header = Buffer.from(
-    JSON.stringify({ alg: 'HS256', typ: 'JWT' }),
-  ).toString('base64url')
-  const payload = Buffer.from(
-    JSON.stringify({
-      sub: String(seller.user.id),
-      exp: Math.floor(Date.now() / 1000) - 60,
-    }),
-  ).toString('base64url')
-  const signature = createHmac('sha256', process.env.JWT_SECRET_KEY)
-    .update(`${header}.${payload}`)
-    .digest('base64url')
-  const expired = `${header}.${payload}.${signature}`
+  const expired = execFileSync(python, probeArgs('expired-token', seller.user.id), {
+    encoding: 'utf8',
+  }).trim()
   expect(
     (
       await request.get(`${live}/seller/products`, {

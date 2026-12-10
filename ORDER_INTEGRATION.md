@@ -20,6 +20,18 @@ Cancellation is a status update available to the assigned seller during PENDING 
 
 ## Tests
 
-Run `python -m pytest` from `backend`. Set `DRYLEAF_ORDERS_TEST_DSN` to a dedicated loopback PostgreSQL database named `dryleaf_orders_test` (or `dryleaf_orders_test_<suffix>`) using a `postgresql+psycopg` URL and explicit port to run the PostgreSQL cases. Tests apply migrations in a fresh disposable schema per case.
+The Final Integration runner uses PostgreSQL 17.11 from `D:\postgresql\bin` and the dedicated `dryleaf_sprint2_integration` database on `127.0.0.1:55433`. Run these commands from the repository root in the Windows account that owns the approved cluster. Run the initialization command only when its cluster directory is absent. Keep the generated credentials in the private, Git-ignored cluster directory.
 
-Run `npm test`, `npm run lint`, and `npm run build` from `frontend`. With a migrated, disposable PostgreSQL database and a local API process, set `VITE_API_URL` and `DRYLEAF_LIVE_API` to that API and run `npx playwright test e2e/orders-integration.spec.js`. The browser test submits the agreed checkout contract and verifies buyer and seller order screens.
+```powershell
+# One-time initialization of the approved, absent cluster directory
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File backend/tests/init_final_postgres.ps1
+
+# SQLite and PostgreSQL API suites, including fresh and populated-upgrade schema checks
+backend/.venv/Scripts/python.exe -B backend/tests/postgres_fullstack.py --mode pytest
+
+# Real Chromium-channel browser tests against the verified database
+$env:PLAYWRIGHT_CHANNEL = 'chrome'
+backend/.venv/Scripts/python.exe -B backend/tests/postgres_fullstack.py --mode browser
+```
+
+Put a compatible Node and npm installation on the current process `PATH` for the browser command. The runner starts the normal FastAPI routes with verified database connections on `127.0.0.1:8000`. It starts a fresh Vite instance on `127.0.0.1:55173` with `VITE_DATA_MODE=api`, `VITE_API_URL=http://127.0.0.1:8000`, and `VITE_MARKETPLACE_CURRENCY=USD` for synthetic USD listings. The browser suite checks that a seller-created listing appears in the live catalogue, then verifies cart, checkout, and fulfillment against persisted data. The route-mocked mobile `cart.spec.js` remains a separate browser regression.
