@@ -149,6 +149,18 @@ def test_empty_results_are_consistent(catalog):
         assert body["total"] == (3 if "page" in params else 0)
 
 
+def test_seller_availability_applies_before_count_pagination_and_details(catalog):
+    api, _, buyer_headers, first_seller, _, _, mango, pepper = catalog
+    path = f"/seller/products/{pepper['id']}/availability"
+    detail = f"/products/{pepper['id']}"
+    assert api.patch(path, headers=headers(first_seller), json={"is_active": False}).status_code == 200
+    page = api.get("/products?page_size=1", headers=buyer_headers).json()
+    assert (page["total"], page["items"]) == (2, [mango])
+    assert api.get(detail, headers=buyer_headers).status_code == 404
+    assert api.patch(path, headers=headers(first_seller), json={"is_active": True}).status_code == 200
+    assert api.get(detail, headers=buyer_headers).json()["is_active"] is True
+
+
 @pytest.mark.parametrize("params", [
     {"page": 0}, {"page_size": 0}, {"page_size": 101},
     {"search": "   "}, {"category": "   "}, {"seller_id": 0},

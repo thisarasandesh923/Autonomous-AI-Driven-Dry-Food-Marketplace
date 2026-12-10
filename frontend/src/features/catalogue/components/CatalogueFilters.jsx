@@ -1,4 +1,103 @@
 import { money } from '../api'
+import { liveCurrency } from '../apiService'
+
+export function LiveCatalogueFilters({ params, apply, reset }) {
+  const fieldClass = 'w-full rounded border border-border bg-surface p-1.5'
+  function submit(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const values = new FormData(form)
+    const min = values.get('min_price')
+    const max = values.get('max_price')
+    if (min && max && Number(min) > Number(max)) {
+      form.elements.max_price.setCustomValidity(
+        'Maximum price must be at least the minimum.',
+      )
+      form.reportValidity()
+      return
+    }
+    apply(values)
+  }
+  return (
+    <aside className="catalogue-filters" aria-label="Product filters">
+      <div className="filter-heading">
+        <h2>Filters</h2>
+        <button onClick={reset}>Reset all</button>
+      </div>
+      <form
+        className="[&_fieldset>label]:flex-col [&_fieldset>label]:items-start"
+        onSubmit={submit}
+        onInput={(e) =>
+          e.currentTarget.elements.max_price.setCustomValidity('')
+        }
+      >
+        <fieldset>
+          <legend>Category</legend>
+          <label>
+            Category name
+            <input
+              name="category"
+              className={fieldClass}
+              maxLength={100}
+              defaultValue={params.get('category') || ''}
+            />
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>Price{liveCurrency && ` / ${liveCurrency}`}</legend>
+          <div className="price-inputs">
+            {[
+              ['min_price', 'Minimum'],
+              ['max_price', 'Maximum'],
+            ].map(([name, label]) => (
+              <label key={name}>
+                {label}
+                <input
+                  type="number"
+                  name={name}
+                  min="0"
+                  max="9999999999.99"
+                  step="0.01"
+                  defaultValue={params.get(name) || ''}
+                />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Seller</legend>
+          <label>
+            Seller ID
+            <input
+              name="seller_id"
+              className={fieldClass}
+              type="number"
+              min="1"
+              step="1"
+              defaultValue={params.get('seller_id') || ''}
+            />
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>Availability</legend>
+          <label>
+            Stock
+            <select
+              className={fieldClass}
+              name="in_stock"
+              defaultValue={params.get('in_stock') || ''}
+            >
+              <option value="">All stock levels</option>
+              <option value="true">In stock</option>
+              <option value="false">Out of stock</option>
+            </select>
+          </label>
+        </fieldset>
+        <button className="market-outline">Apply filters</button>
+      </form>
+    </aside>
+  )
+}
 export function CatalogueFilters({ facets, params, update, reset }) {
   function check(key, value, selected) {
     const values = params.getAll(key).filter((item) => item !== String(value))

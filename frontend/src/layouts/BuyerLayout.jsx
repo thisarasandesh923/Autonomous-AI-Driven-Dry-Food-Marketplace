@@ -24,9 +24,11 @@ export function MarketplaceHeader({ seller = false }) {
           </nav>
         )}
         <div className="market-header-actions">
-          <span className="market-destination">
-            <Icon name="pin" /> United Kingdom
-          </span>
+          {demoEnabled && (
+            <span className="market-destination">
+              <Icon name="pin" /> United Kingdom
+            </span>
+          )}
           <Link href="/products" aria-label="Search products">
             <Icon name="search" />
           </Link>
@@ -61,7 +63,7 @@ export function BuyerLayout({ children }) {
       <div className="market-topbar">
         <div className="market-container">
           <span>A little island. A generous pantry.</span>
-          <span>USD · United Kingdom destination</span>
+          {demoEnabled && <span>USD · United Kingdom destination</span>}
         </div>
       </div>
       <MarketplaceHeader />
@@ -78,7 +80,7 @@ export function BuyerLayout({ children }) {
             Help & shipping · Our makers · Privacy & terms{' '}
             <small>Coming in a future phase</small>
           </span>
-          <span>United Kingdom · USD</span>
+          {demoEnabled && <span>United Kingdom · USD</span>}
         </div>
       </footer>
     </div>
