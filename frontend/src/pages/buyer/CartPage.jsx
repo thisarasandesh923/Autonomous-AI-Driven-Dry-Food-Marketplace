@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import { BuyerLayout } from '../../layouts/BuyerLayout'
 import { Link } from '../../components/Link'
 import { Notice, RequestState } from '../../components/marketplace/States'
@@ -8,12 +8,18 @@ import { cartItemIssue, useCart } from '../../features/cart/CartContext'
 export function CartPage() {
   const cart = useCart()
   const { refresh } = cart
-  useEffect(() => {
+  useLayoutEffect(() => {
     refresh()
   }, [refresh])
   return (
     <BuyerLayout>
       <h1>Shopping cart</h1>
+      {cart.canRecoverCheckout && (
+        <Notice>
+          A previous checkout needs confirmation.{' '}
+          <Link href="/buyer/checkout">Recover checkout</Link>
+        </Notice>
+      )}
       <RequestState loading={cart.loading} error={cart.error} retry={refresh}>
         {cart.data &&
           (cart.data.items.length ? (
@@ -24,20 +30,16 @@ export function CartPage() {
                   Update or remove unavailable items before checking out.
                 </Notice>
               ) : (
-                <Link className="market-primary" href="/buyer/checkout">
-                  Proceed to checkout
-                </Link>
+                !cart.canRecoverCheckout && (
+                  <Link className="market-primary" href="/buyer/checkout">
+                    Proceed to checkout
+                  </Link>
+                )
               )}
             </>
           ) : (
             <Notice>
               Your cart is empty. <Link href="/products">Browse products</Link>
-              {cart.canRecoverCheckout && (
-                <>
-                  {' '}
-                  · <Link href="/buyer/checkout">Recover checkout</Link>
-                </>
-              )}
             </Notice>
           ))}
       </RequestState>

@@ -42,24 +42,31 @@ export function SellerLayout({ profile, user, children, isDemo }) {
                 ['/seller/dashboard', 'Seller Dashboard'],
                 ['/seller/products', 'My Products'],
                 ['/seller/products/new', 'Add Product'],
-                ['/seller/orders', 'Orders'],
-              ].map(([href, label]) => (
-                <a
-                  key={href}
-                  href={href}
-                  aria-current={path === href ? 'page' : undefined}
-                  className={
-                    path === href ||
-                    (href === '/seller/products' && path.endsWith('/edit')) ||
-                    (href === '/seller/orders' &&
-                      path.startsWith('/seller/orders/'))
-                      ? 'active'
+                ['/seller/orders', 'Manage fulfillments'],
+              ].map(([href, label]) => {
+                const current =
+                  path === href
+                    ? 'page'
+                    : href === '/seller/orders' &&
+                        path.startsWith('/seller/orders/')
+                      ? 'location'
                       : undefined
-                  }
-                >
-                  {label}
-                </a>
-              ))}
+                return (
+                  <a
+                    key={href}
+                    href={href}
+                    aria-current={current}
+                    className={
+                      current ||
+                      (href === '/seller/products' && path.endsWith('/edit'))
+                        ? 'active'
+                        : undefined
+                    }
+                  >
+                    {label}
+                  </a>
+                )
+              })}
             </nav>
           )}
           {dashboard && (
@@ -76,7 +83,8 @@ export function SellerLayout({ profile, user, children, isDemo }) {
                 aria-current={active === 'orders' ? 'location' : undefined}
                 href="#orders"
               >
-                <span aria-hidden="true">◇</span> <span>Orders</span>
+                <span aria-hidden="true">◇</span>{' '}
+                <span>{isDemo ? 'Orders' : 'Order summary'}</span>
               </a>
               <a
                 className={active === 'inventory' ? 'active' : ''}

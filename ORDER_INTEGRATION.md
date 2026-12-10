@@ -7,7 +7,7 @@ Apply [migration 003](backend/migrations/003_create_orders_and_fulfillments.sql)
 - Submit the delivery object and `payment_method: "TEST_PAYMENT"` to `POST /buyer/orders` using the existing authentication context: `request('POST', '/buyer/orders', { body, idempotencyKey })`. The API client sends `Idempotency-Key` and CORS allows it.
 - Generate a key such as `crypto.randomUUID()` per logical attempt. Keep it on retries with the same delivery and method. Use a new key when starting a different checkout. Both creation and successful replay return HTTP 201 with the same persisted ID and purchase amounts. Replays include the latest fulfillment status. Reusing the same key with a changed request returns 409.
 - On HTTP 201, the cart provider refreshes `GET /buyer/cart` and checkout navigates to `/buyer/checkout/confirmation/${response.id}`. Confirmation reloads via the owner-scoped order API and links to `/buyer/orders/${response.id}`. Checkout conflicts return 409 and validation returns 422. Failed submissions preserve the form and cart state.
-- Checkout saves the pending key and delivery fingerprint in the current browser session. If a response is lost and the cart is empty after reload, reenter the same delivery information on checkout. The request includes `Idempotency-Replay-Only: true`, which can return the existing order or a 404 if no order was placed. It cannot create an order from items added in another tab.
+- Checkout keeps the pending key and delivery fingerprint in the current browser session under the buyer's account. After a lost response, choose **Recover checkout** and reenter the original delivery information, even if you have added new items since. The form sends the original key with `Idempotency-Replay-Only: true`. A successful replay retrieves the original order and preserves the current cart. A 404 allows the buyer to review the cart and explicitly confirm a new order.
 
 - Every cart writer must call `app.db.locks.lock_buyer(session, buyer_id)` before inspecting or mutating the cart in that transaction. Lock relevant product rows by ascending ID before locking cart rows. Add, quantity updates, removals, and checkout already use the same locking helpers.
 - Use `VITE_DATA_MODE=api` in integrated environments. Buyer and seller order screens use authenticated live APIs.
@@ -18,14 +18,41 @@ Apply [migration 003](backend/migrations/003_create_orders_and_fulfillments.sql)
 
 Cancellation is a status update available to the assigned seller during PENDING and CONFIRMED. A row lock serializes status updates, and product locks serialize stock restoration against checkout and other inventory writes. Orders retain their original totals. Shipping progress is updated manually by sellers.
 
-## Tests
+## Manual website startup
 
-The Final Integration runner uses PostgreSQL 17.11 from `D:\postgresql\bin` and the dedicated `dryleaf_sprint2_integration` database on `127.0.0.1:55433`. Run these commands from the repository root in the Windows account that owns the approved cluster. Run the initialization command only when its cluster directory is absent. Keep the generated credentials in the private, Git-ignored cluster directory.
+The Final Integration runner uses PostgreSQL 17.11, system identifier `7717692804364915296`, and database `dryleaf_sprint2_integration` at `127.0.0.1:55433`. Run this from a **non-elevated Windows PowerShell** under `LAPTOP-JS4RHB10\thisara sandesh` or the provisioning account `CodexSandboxOffline`. The runner checks the existing cluster identity, the approved SCRAM configuration, and the application role before serving traffic.
 
 ```powershell
-# One-time initialization of the approved, absent cluster directory
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File backend/tests/init_final_postgres.ps1
+Set-Location -LiteralPath 'E:\Sprint_2\DryLeaf-Seller'
+$nodeDir = Join-Path $env:LOCALAPPDATA 'Author Software/nvm/installs/v24.12.0'
+$env:Path = "$nodeDir;$env:Path"
+& .\backend\.venv\Scripts\python.exe -B .\backend\tests\postgres_fullstack.py --mode serve
+```
 
+Open `http://127.0.0.1:55173` after the ready message. Press **Enter** in the runner terminal to stop Vite, FastAPI, and the integration PostgreSQL process. To check PostgreSQL status afterward:
+
+```powershell
+& 'D:\postgresql\bin\pg_ctl.exe' status -D 'E:\Sprint_2\DryLeaf-Seller\backend\.venv\dryleaf-final-integration-pg17\data'
+```
+
+The normal account has Read & Execute on the cluster root only, inherited Modify in `data`, Read and Write on `postgres.log`, and Read on `app.password` and `jwt.secret`. These files are ACL-protected and Git-ignored. They are readable by the authorized runner account without DPAPI. The normal account has no grant on `admin.password`. Normal website startup uses the application role and checks the pre-provisioned schema. The filesystem grant makes this account a trusted operator of this disposable cluster.
+
+If startup reports Access Denied, confirm the current account with `whoami.exe` and check that it can open the required files without printing their contents:
+
+```powershell
+$cluster = 'E:\Sprint_2\DryLeaf-Seller\backend\.venv\dryleaf-final-integration-pg17'
+foreach ($name in 'app.password', 'jwt.secret') {
+    $file = [IO.File]::OpenRead((Join-Path $cluster $name))
+    $file.Dispose()
+    "$name is readable"
+}
+```
+
+## Tests
+
+The guarded PostgreSQL Pytest and live browser modes still use `admin.password` for the test harness. Run them under the provisioning account with a compatible Node installation on `PATH` for the browser command. A replacement cluster requires a new identity check and approval.
+
+```powershell
 # SQLite and PostgreSQL API suites, including fresh and populated-upgrade schema checks
 backend/.venv/Scripts/python.exe -B backend/tests/postgres_fullstack.py --mode pytest
 

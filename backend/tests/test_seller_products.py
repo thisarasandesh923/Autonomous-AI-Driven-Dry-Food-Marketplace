@@ -1,4 +1,4 @@
-"""Seller product API tests against isolated SQLite, never PostgreSQL."""
+"""Seller product API tests and opt-in PostgreSQL stock boundary verification."""
 
 import os
 from decimal import Decimal
@@ -18,6 +18,7 @@ from app.models.cart_item import CartItem
 from app.models.product import Product
 from app.models.user import Base, User
 from app.routers import seller
+from tests.final_postgres import isolated_engine
 
 
 PRODUCT_BODY = {
@@ -89,6 +90,29 @@ def test_seller_creates_saved_product_with_own_id(client):
         assert saved.price == Decimal("12.50")
         assert saved.stock_quantity == 5
         assert saved.is_active is True
+
+
+@pytest.mark.parametrize(("stock", "status"), [
+    (0, 201), (5, 201), (2_147_483_647, 201), (2_147_483_648, 422), (-1, 422), (1.5, 422),
+])
+def test_postgres_stock_quantity_boundary(monkeypatch, stock, status):
+    if os.getenv("DRYLEAF_FINAL_PG_TESTS") != "1":
+        pytest.skip("Use the Final Integration PostgreSQL test runner")
+    with isolated_engine() as engine:
+        monkeypatch.setattr(dependencies, "engine", engine)
+        monkeypatch.setattr(seller, "engine", engine)
+        seller_id = add_user(engine, "seller")
+        with TestClient(app) as api:
+            response = api.post("/seller/products", json={**PRODUCT_BODY, "stock_quantity": stock},
+                                headers=auth_header(seller_id))
+        assert response.status_code == status
+        with Session(engine) as session:
+            if status == 201:
+                assert response.json()["stock_quantity"] == stock
+                assert session.scalars(select(Product.stock_quantity)).all() == [stock]
+            else:
+                assert response.json()["detail"][0]["loc"] == ["body", "stock_quantity"]
+                assert session.scalars(select(Product.id)).all() == []
 
 
 def test_buyer_cannot_create_product(client):

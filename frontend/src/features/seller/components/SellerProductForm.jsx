@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Notice } from '../../../components/marketplace/States'
+import { liveCurrency } from '../../catalogue/apiService'
 
 const fields = [
   { key: 'name', label: 'Product name', required: true, max: 255 },
@@ -167,7 +168,11 @@ export function SellerProductForm({ product, onSave }) {
                   }}
                 />
                 {key === 'price' && (
-                  <small id={`${id}-hint`}>Currency not configured.</small>
+                  <small id={`${id}-hint`}>
+                    {liveCurrency
+                      ? `Enter the price per pack in ${liveCurrency}.`
+                      : 'Currency not configured.'}
+                  </small>
                 )}
                 {readOnly && (
                   <small id={`${id}-hint`}>

@@ -20,6 +20,7 @@ APPROVED_ROOT = Path(r"E:\Sprint_2\DryLeaf-Seller\backend\.venv\dryleaf-final-in
 CLUSTER = ROOT / "data"
 BIN = Path("D:/postgresql/bin")
 HOST, PORT, VERSION = "127.0.0.1", 55433, "170011"
+APPROVED_SYSTEM_IDENTIFIER = "7717692804364915296"
 DATABASE = "dryleaf_sprint2_integration"
 APP_ROLE = "dryleaf_integration_local"
 ADMIN_ROLE = "dryleaf_integration_admin"
@@ -42,8 +43,8 @@ def cluster_identifier():
         raise RuntimeError("The approved Final Integration cluster is unavailable")
     result = subprocess.check_output([str(BIN / "pg_controldata.exe"), str(CLUSTER)], text=True)
     match = re.search(r"^Database system identifier:\s+(\d+)\s*$", result, re.MULTILINE)
-    if not match:
-        raise RuntimeError("Cannot establish the approved cluster's offline identity")
+    if not match or match[1] != APPROVED_SYSTEM_IDENTIFIER:
+        raise RuntimeError("The offline PostgreSQL system identifier does not match the approved cluster")
     return match[1]
 
 

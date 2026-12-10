@@ -2,9 +2,9 @@
 
 ## Baseline and stage
 
-Stage 00 identified the integration findings below. Stage 01 verified local tooling and isolated the prior Seller cluster's credential blocker. Stage 02 prepared a new database and repaired the test infrastructure. Stage 03 requires approval.
+Stage 00 identified the integration findings below. Stage 01 verified local tooling and identified the prior Seller cluster's credential blocker. Stage 02 prepared a new database and repaired the test infrastructure. Stage 03 stabilized and verified the approved application flows. Approval is pending for the next stage.
 
-- Branch `integration/sprint2-final` remains at baseline `2acfc278c8c7a208db222938fcda31b260787243`, matching local `origin/develop/sprint-2`. The baseline includes seller PR #6, buyer PR #7, cart merge `111a4d5`, and orders PR #9. Stage 00 reviewed merge resolutions `44dcf08` and `c4c9ba2`.
+- Branch `integration/sprint2-final` started at baseline `2acfc278c8c7a208db222938fcda31b260787243`, matching local `origin/develop/sprint-2`. The baseline includes seller PR #6, buyer PR #7, cart merge `111a4d5`, and orders PR #9. Stage 00 reviewed merge resolutions `44dcf08` and `c4c9ba2`. The approved Stage 02 checkpoint is `d5087d5`, with only the 15 reviewed files. Stage 03 changes remain unstaged.
 - Main release history includes accidental merge `ba95fe5`, revert `4f226a2`, and revert PR merge `ae32314`. The local `origin/main` tree matches `1e40c0de950f0f51d1a88e7155dcf89e93635d4e`.
 - Integration test prices are explicitly USD. Existing prices require denomination verification before relabeling or conversion. `TEST_PAYMENT` remains simulated and returns `NOT_PAID`.
 
@@ -12,12 +12,12 @@ Stage 00 identified the integration findings below. Stage 01 verified local tool
 | --- | --- | --- |
 | INT-01 | P0 | Verified. The SQLite fixture redirects every engine reference and rejects access to the original engine. Regression covers health, checkout, buyer orders, and seller fulfillment. |
 | INT-02 | P0 | Verified. Fresh users bootstrap and migrations 001–003, a populated 002-to-003 upgrade, and real Chrome workflows passed. |
-| INT-03 | P1 | Open. Checkout recovery is hidden when new cart items are present after an ambiguous submission. |
-| INT-04 | P1 | Open. Seller product creation lacks the PostgreSQL integer upper bound for initial stock. |
-| INT-05 | P1 | Open. Seller, catalogue, cart, and order currency labels differ. |
+| INT-03 | P1 | Runtime verified. Account-scoped pending checkout survives reload, authentication expiry, and cart changes. Recovery uses the original delivery and key with the replay-only header. A 404 restores explicit confirmation. |
+| INT-04 | P1 | Runtime verified. The seller API validates the PostgreSQL INTEGER stock range before insert. Rejected values leave no product rows. |
+| INT-05 | P1 | Runtime verified for the USD-denominated integration data. Currency labels are configured for seller pricing and read from persisted currency for order screens. Historical product denominations are unverified. |
 | INT-06 | P1 | Verified. Guards check live PostgreSQL identity before fixture writes and cleanup. Adversarial regressions cover mismatched target identity, changed cleanup target, and inherited `PG*` overrides. |
 | INT-07 | P1 | Verified. The runner starts a dedicated API-mode Vite instance. The demo-mode probe was rejected before startup, and the Chrome scenario verified the seller-created product in the real catalogue response. |
-| INT-08 | P2 | Open. The seller dashboard has competing Orders links. |
+| INT-08 | P2 | Runtime verified. Manage fulfillments opens the live order workspace; Order summary is a dashboard link. Mobile, keyboard, and authorization checks passed. |
 
 ## Final Integration environment
 
@@ -42,4 +42,29 @@ Stage 00 identified the integration findings below. Stage 01 verified local tool
 
 The first backend run exposed an incorrect test adapter reference after fixture consolidation. Restoring the cart router's actual lock alias fixed it. The first live browser run passed its assertions and needed manual cleanup of the owned Vite process on Windows. The runner now owns Vite startup and teardown directly. The backend suite emitted a Starlette TestClient deprecation warning. Broad frontend unit and production-build checks were outside this Stage 02 verification.
 
-Stage 03 should address INT-03 and INT-04 first. Verify that replay cannot place a new order from the buyer's changed cart and that out-of-range stock is rejected without inserting a product. Then align the verified USD display and seller Orders navigation under INT-05 and INT-08 before the final system run.
+## Stage 03 changes and verification
+
+- Application: `backend/app/schemas/product.py`; `frontend/src/features/cart/CartProvider.jsx`; `frontend/src/pages/buyer/CartPage.jsx`; `frontend/src/pages/buyer/CheckoutPage.jsx`; `frontend/src/features/orders/OrderComponents.jsx`; `frontend/src/features/seller/components/SellerProductForm.jsx`; `frontend/src/features/seller/components/SellerSummaries.jsx`; `frontend/src/pages/seller/SellerProductsPage.jsx`; `frontend/src/layouts/SellerLayout.jsx`.
+- Verification and startup: `backend/tests/final_postgres.py`; `backend/tests/postgres_fullstack.py`; `backend/tests/test_seller_products.py`; `frontend/src/features/cart/cart.test.jsx`; `frontend/e2e/orders-integration.spec.js`; `frontend/e2e/seller-integration.spec.js`.
+- Handoff: `frontend/.env.example`, `ORDER_INTEGRATION.md`, and this checkpoint. The existing migrations and order contract were preserved. Out-of-range product stock now receives HTTP 422.
+- The database runner reverified the live target and now pins the approved system identifier against the offline control file. The website can be started in guarded `--mode serve`. See the exact [local startup commands](../../ORDER_INTEGRATION.md#manual-website-startup).
+
+| Verification | Stage 03 result |
+| --- | --- |
+| Guarded `--mode pytest` | 138 passed. Six PostgreSQL requests covered stock 0, 5, 2,147,483,647, 2,147,483,648, -1, and 1.5. Only the first three persisted. |
+| Cart Vitest focus, then `npm test` | 26 cart tests passed in the focused run. The full suite passed 87 tests in 14 files. |
+| Guarded `--mode browser` with Chrome | 15 passed. Lost-response recovery returned the same order ID after reload and a later cart addition. Repeated replay preserved stock and the new cart, and a different buyer received HTTP 404. A separate uncommitted attempt also returned 404 and required deliberate confirmation before a new order. |
+| Live marketplace smoke | Seller UI created a USD 7.45 product. Buyer discovered it, updated to 3 packs, and placed one USD 22.35 order. PostgreSQL confirmed one fulfillment, one item, stock 8 to 5, and an empty cart. Seller confirmation appeared in buyer tracking. A separate cancelled order restored stock from 4 to 6. |
+| Separate Chrome suites | 1 route-mocked mobile cart test and 6 demo browser tests passed. |
+| `npm run lint`; `npm run build` | Both passed. |
+| Guarded `--mode serve` | Verified storefront HTTP 200, API database health, and clean shutdown on Enter. |
+
+The first Stage 03 live run found an entry-time cart refresh could reset a quantity edit. Cart and checkout now begin that refresh before paint. The final Chrome smoke test asserted the actual PATCH quantity and the authoritative totals. Recovery stores a buyer-scoped key and delivery fingerprint for the current browser session. Buyers reenter the original delivery rather than storing delivery details in the browser.
+
+Next stage: obtain approval for broader final system verification and release readiness. Verify the denomination of non-test listing data before enabling the USD price label outside the integration environment.
+
+## Windows operator access
+
+- The stopped cluster was owned by `CodexSandboxOffline` and its ACL limited access to that account and SYSTEM. Added `LAPTOP-JS4RHB10\thisara sandesh` with root-only Read & Execute, inherited Modify under `data`, Read and Write on `postgres.log`, and Read on `app.password` and `jwt.secret`. Verified representative inherited data-file ACLs and both original Full Control entries. The owner, `admin.password` ACL, HBA, and cluster system identifier remained in place.
+- `--mode serve` now verifies the existing schema and SCRAM configuration with the application role. The runner checks the effective HBA path and approved file fingerprint, and checks that SCRAM rejects an incorrect password. The administrator credential is used by the provisioning and regression modes. Manual commands and a credential-read check are in the [local runbook](../../ORDER_INTEGRATION.md#manual-website-startup).
+- Under `CodexSandboxOffline`, `--mode serve` returned storefront HTTP 200, verified the API's PostgreSQL connection, and stopped cleanly on Enter with access to `admin.password` blocked by the smoke test. The HBA guard rejected a different path and a mismatched fingerprint. All 138 backend tests passed. The new ACLs were verified from the Codex account. The normal account's credential-read and startup checks still need to run in its own non-elevated session.

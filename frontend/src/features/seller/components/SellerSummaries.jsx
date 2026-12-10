@@ -1,4 +1,5 @@
 import { money } from '../../catalogue/api'
+import { liveCurrency, livePrice } from '../../catalogue/apiService'
 export function SellerOrdersSummary({ orders, reason, isDemo = false }) {
   return (
     <section className="market-panel" id="orders">
@@ -117,7 +118,10 @@ export function SellerInventorySummary({ inventory = [], isDemo = false }) {
                   <p>
                     {product.pack_size} · {product.stock_quantity} packs
                   </p>
-                  <p>Price {product.price} · currency not configured</p>
+                  <p>
+                    Price {livePrice(product.price)}
+                    {!liveCurrency && ' · currency not configured'}
+                  </p>
                 </>
               )}
             </div>

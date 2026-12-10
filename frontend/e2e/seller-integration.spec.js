@@ -106,7 +106,11 @@ test('seller can add, edit and change availability through live APIs', async ({
   await page.getByLabel(/Ingredients/).fill('')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Product updated.')).toBeVisible()
-  await expect(card.getByText(/13.75 · currency not configured/)).toBeVisible()
+  const priceLabel =
+    process.env.VITE_MARKETPLACE_CURRENCY === 'USD'
+      ? 'Price 13.75 USD'
+      : 'Price 13.75 · currency not configured'
+  await expect(card.getByText(priceLabel, { exact: true })).toBeVisible()
   page.once('dialog', (dialog) => dialog.accept())
   await card.getByRole('button', { name: 'Deactivate Dried jackfruit' }).click()
   await expect(card.getByText('Inactive', { exact: true })).toBeVisible()

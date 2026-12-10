@@ -10,6 +10,9 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
+from hashlib import sha256
+from pathlib import Path
+from threading import Event, Thread
 from urllib.request import urlopen
 
 import jwt
@@ -17,8 +20,6 @@ import psycopg
 from psycopg import sql
 
 if __package__ in (None, ""):
-    from pathlib import Path
-
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tests.final_postgres import (
@@ -29,6 +30,8 @@ from tests.final_postgres import (
 API_PORT, FRONTEND_PORT = 8000, 55173
 API_URL = f"http://{HOST}:{API_PORT}"
 FRONTEND_URL = f"http://{HOST}:{FRONTEND_PORT}"
+# Audited SCRAM-only HBA for the existing Final Integration cluster.
+APPROVED_HBA_SHA256 = "ef22bb9557eb84f3dbedbb3219120ee95028fc7ada5f1d2fcc16d7f05d41eabf"
 TOOL_ENV_KEYS = {
     "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP",
     "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "USERPROFILE", "HOME",
@@ -45,10 +48,9 @@ def admin_connect(database):
     return connect(database=database, role=ADMIN_ROLE, password=credential("admin.password"))
 
 
-def initialize_database():
-    # A negative authentication check proves the HBA rule requires the credential.
+def verify_rejected_password(database, role):
     try:
-        with connect(database="postgres", role=ADMIN_ROLE, password=secrets.token_urlsafe(32)):
+        with connect(database=database, role=role, password=secrets.token_urlsafe(32)):
             raise RuntimeError("PostgreSQL unexpectedly accepted an incorrect password")
     except psycopg.errors.InvalidPassword:
         pass
@@ -56,6 +58,15 @@ def initialize_database():
         if "password authentication failed" not in str(error):
             raise
 
+
+def verify_serve_hba(path):
+    hba = CLUSTER / "pg_hba.conf"
+    if Path(path).resolve() != hba or sha256(hba.read_bytes()).hexdigest() != APPROVED_HBA_SHA256:
+        raise RuntimeError("The Final Integration HBA no longer matches the approved SCRAM configuration")
+
+
+def initialize_database():
+    verify_rejected_password("postgres", ADMIN_ROLE)
     with admin_connect("postgres") as admin:
         hba = admin.execute(
             "SELECT type, address, auth_method, error FROM pg_hba_file_rules ORDER BY rule_number"
@@ -86,7 +97,11 @@ def initialize_database():
             admin.execute(sql.SQL("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {}").format(role))
             admin.execute(sql.SQL("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {}").format(role))
 
+
+def verify_database(*, manual=False):
     with connect() as app:
+        if manual:
+            verify_serve_hba(app.execute("SHOW hba_file").fetchone()[0])
         privileges = app.execute(
             "SELECT rolsuper, rolcreatedb, rolcreaterole, "
             "has_database_privilege(current_database(), 'CREATE'), "
@@ -133,7 +148,7 @@ def probe(mode, identifier):
 
 @contextmanager
 def service(command, directory, environment, health_url):
-    with subprocess.Popen(command, cwd=directory, env=environment) as process:
+    with subprocess.Popen(command, cwd=directory, env=environment, stdin=subprocess.DEVNULL) as process:
         try:
             for _ in range(100):
                 if process.poll() is not None:
@@ -146,14 +161,14 @@ def service(command, directory, environment, health_url):
                     time.sleep(0.1)
             else:
                 raise RuntimeError(f"The server for {health_url} did not become ready")
-            yield readiness
+            yield process, readiness
         finally:
             if process.poll() is None:
                 process.terminate()
                 process.wait(timeout=10)
 
 
-def run_browser():
+def run_website(mode):
     frontend = BACKEND.parent / "frontend"
     common = {**tool_environment(), "PYTHONDONTWRITEBYTECODE": "1", "PYTHON_DOTENV_DISABLED": "1"}
     api_env = {
@@ -167,10 +182,23 @@ def run_browser():
     node = shutil.which("node") or "node"
     api_command = [sys.executable, "-m", "uvicorn", "tests.final_integration_api:app", "--host", HOST, "--port", str(API_PORT)]
     vite_command = [node, "node_modules/vite/bin/vite.js", "--host", HOST, "--port", str(FRONTEND_PORT), "--strictPort"]
-    with service(api_command, BACKEND, api_env, f"{API_URL}/db-check") as response:
+    with service(api_command, BACKEND, api_env, f"{API_URL}/db-check") as (api, response):
         if json.loads(response) != {"status": "connected", "database": DATABASE}:
             raise RuntimeError("FastAPI connected to an unexpected database")
-        with service(vite_command, frontend, browser_env, FRONTEND_URL):
+        with service(vite_command, frontend, browser_env, FRONTEND_URL) as (vite, _):
+            if mode == "serve":
+                stop = Event()
+
+                def wait_for_input():
+                    sys.stdin.readline()
+                    stop.set()
+
+                Thread(target=wait_for_input, daemon=True).start()
+                print(f"DryLeaf is ready at {FRONTEND_URL}. Press Enter to stop.", flush=True)
+                while api.poll() is None and vite.poll() is None:
+                    if stop.wait(0.25):
+                        return 0
+                raise RuntimeError("A DryLeaf server stopped unexpectedly")
             return subprocess.run(
                 [node, "node_modules/playwright/cli.js", "test", "--config", "playwright.postgres.config.js"],
                 cwd=frontend, env=browser_env,
@@ -186,6 +214,11 @@ def run(mode):
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             sock.bind((HOST, port))
     tools = tool_environment()
+    if mode == "serve":
+        configured_hba = subprocess.check_output(
+            [str(BIN / "postgres.exe"), "-D", str(CLUSTER), "-C", "hba_file"], env=tools, text=True,
+        ).strip()
+        verify_serve_hba(configured_hba)
     with (ROOT / "postgres.log").open("ab") as log, subprocess.Popen(
         [str(BIN / "postgres.exe"), "-D", str(CLUSTER), "-h", HOST, "-p", str(PORT)],
         env=tools, stdout=log, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW,
@@ -202,13 +235,18 @@ def run(mode):
                 time.sleep(0.1)
             else:
                 raise RuntimeError("Final Integration PostgreSQL did not become ready")
-            initialize_database()
+            if mode == "serve":
+                verify_rejected_password(DATABASE, APP_ROLE)
+                verify_database(manual=True)
+            else:
+                initialize_database()
+                verify_database()
             if mode == "pytest":
                 return subprocess.run(
                     [sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"], cwd=BACKEND,
                     env={**tools, "DRYLEAF_FINAL_PG_TESTS": "1", "PYTHON_DOTENV_DISABLED": "1", "PYTHONDONTWRITEBYTECODE": "1"},
                 ).returncode
-            return run_browser()
+            return run_website(mode)
         finally:
             if server.poll() is None:
                 if pid_file.is_file() and pid_file.read_text(encoding="utf-8").splitlines()[:1] == [str(server.pid)]:
@@ -220,7 +258,7 @@ def run(mode):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("pytest", "browser"), default="browser")
+    parser.add_argument("--mode", choices=("pytest", "browser", "serve"), default="browser")
     parser.add_argument("--probe", choices=("read", "hold", "order", "expired-token"))
     parser.add_argument("--product-id", type=int)
     args = parser.parse_args()
@@ -231,4 +269,7 @@ if __name__ == "__main__":
             parser.error("Probe requires an identifier")
         probe(args.probe, args.product_id)
     else:
-        sys.exit(run(args.mode))
+        try:
+            sys.exit(run(args.mode))
+        except KeyboardInterrupt:
+            print("DryLeaf runner stopped.", flush=True)

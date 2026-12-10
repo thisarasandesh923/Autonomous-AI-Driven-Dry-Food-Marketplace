@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Notice, RequestState } from '../../components/marketplace/States'
 import { Icon } from '../../components/marketplace/Icon'
 import { useAuth } from '../../features/auth/AuthContext'
+import { liveCurrency, livePrice } from '../../features/catalogue/apiService'
 import { sellerApi } from '../../features/seller/api'
 import { useSellerProducts } from '../../features/seller/useSellerProducts'
 import { SellerLayout } from '../../layouts/SellerLayout'
@@ -122,7 +123,10 @@ export function SellerProductsPage() {
                       {product.category} · {product.pack_size} ·{' '}
                       {product.origin}
                     </p>
-                    <p>Price {product.price} · currency not configured</p>
+                    <p>
+                      Price {livePrice(product.price)}
+                      {!liveCurrency && ' · currency not configured'}
+                    </p>
                     <p>
                       Stock: {product.stock_quantity}
                       {product.stock_quantity === 0 && ' · Out of stock'}
