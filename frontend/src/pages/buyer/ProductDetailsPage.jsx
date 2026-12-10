@@ -23,6 +23,7 @@ export function ProductDetailsPage({ id, onAddToCart, cartPending }) {
   )
   const resource = useResource(id, fetcher)
   const product = resource.data
+  const related = Array.isArray(product?.related) ? product.related : []
   const origin = catalogueOrigin()
   return (
     <BuyerLayout>
@@ -96,15 +97,17 @@ export function ProductDetailsPage({ id, onAddToCart, cartPending }) {
                 </div>
               </aside>
             </div>
-            {demoEnabled && (
+            {(demoEnabled || related.length > 0) && (
               <section className="related-products">
                 <div className="section-heading">
                   <h2>A few more for your pantry.</h2>
-                  <small>Catalog picks · In stock · UK eligible</small>
+                  {demoEnabled && (
+                    <small>Catalog picks · In stock · UK eligible</small>
+                  )}
                 </div>
-                {product.related.length ? (
+                {related.length ? (
                   <div className="product-grid related-grid">
-                    {product.related.map((p) => (
+                    {related.map((p) => (
                       <ProductCard key={p.id} product={p} />
                     ))}
                   </div>

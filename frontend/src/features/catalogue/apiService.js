@@ -6,13 +6,18 @@ export function livePrice(amount) {
   return liveCurrency ? `${amount} ${liveCurrency}` : String(amount)
 }
 
+export function productImages(product) {
+  const images = Array.isArray(product.images)
+    ? product.images.filter((image) => image?.url)
+    : []
+  if (images.length) return images
+  return product.image_url
+    ? [{ url: product.image_url, alt: product.name }]
+    : []
+}
+
 function withImages(product) {
-  return {
-    ...product,
-    images: product.image_url
-      ? [{ url: product.image_url, alt: product.name }]
-      : [],
-  }
+  return { ...product, images: productImages(product) }
 }
 
 export const httpCatalogue = {
@@ -25,8 +30,12 @@ export const httpCatalogue = {
     }
   },
   async detail(id, signal, get) {
-    return withImages(
-      await get(`/products/${encodeURIComponent(id)}`, { signal }),
-    )
+    const product = await get(`/products/${encodeURIComponent(id)}`, { signal })
+    return {
+      ...withImages(product),
+      related: Array.isArray(product.related)
+        ? product.related.map(withImages)
+        : [],
+    }
   },
 }

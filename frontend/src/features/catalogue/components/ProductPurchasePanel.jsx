@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AddToCart } from '../../cart/AddToCart'
 import { money } from '../api'
 import { UnavailableButton } from '../../../components/marketplace/States'
 import { Icon } from '../../../components/marketplace/Icon'
@@ -73,14 +74,13 @@ function LivePurchasePanel({ product, onAddToCart, cartPending }) {
           setQuantity={setSelected}
           disabled={cartPending}
         />
-        <button
-          type="button"
-          className="market-primary"
-          disabled={!quantity || !onAddToCart || cartPending}
-          onClick={() => onAddToCart({ product_id: product.id, quantity })}
-        >
-          {cartPending ? 'Adding to cart…' : 'Add to cart'}
-        </button>
+        <AddToCart
+          productId={product.id}
+          quantity={quantity}
+          onAddToCart={onAddToCart}
+          available={quantity > 0}
+          pending={cartPending}
+        />
       </div>
       {!onAddToCart && (
         <p className="market-muted purchase-note">

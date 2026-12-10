@@ -147,8 +147,27 @@ test('buyer discovers seller-created packs, filters, paginates and opens details
   await expect(
     page.getByRole('button', { name: 'Increase quantity' }),
   ).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Add to cart' })).toBeDisabled()
+  const added = page.waitForResponse(
+    (response) =>
+      response.url() === `${live}/buyer/cart/items` &&
+      response.request().method() === 'POST',
+  )
+  await page.getByRole('button', { name: 'Add to cart' }).click()
+  const addition = await added
+  expect(addition.status()).toBe(201)
+  expect(addition.request().postDataJSON()).toEqual({
+    product_id: mango.id,
+    quantity: 2,
+  })
+  await expect(page.getByText('Added to your cart.')).toBeVisible()
   await inspectScreen('details')
+  await page.getByRole('link', { name: 'View cart' }).click()
+  await page.reload()
+  const total =
+    process.env.VITE_MARKETPLACE_CURRENCY === 'USD' ? '25.00 USD' : '25.00'
+  await expect(page.getByText(`Total (2 packs) · ${total}`)).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(new RegExp(`/products/${mango.id}$`))
   expect(
     (
       await request.patch(`${live}/seller/products/${mango.id}/availability`, {

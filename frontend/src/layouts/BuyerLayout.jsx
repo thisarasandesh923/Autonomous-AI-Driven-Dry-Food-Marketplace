@@ -1,12 +1,14 @@
 import { Link } from '../components/Link'
 import { Icon } from '../components/marketplace/Icon'
 import { UnavailableButton } from '../components/marketplace/States'
+import { useCart } from '../features/cart/CartContext'
 import { useAuth } from '../features/auth/AuthContext'
 import { demoEnabled } from '../config/dataMode'
 import { DemoBanner } from '../components/marketplace/DemoBanner'
 
 export function MarketplaceHeader({ seller = false }) {
   const auth = useAuth()
+  const cart = useCart()
   return (
     <header className="market-header">
       <div className="market-container market-header-inner">
@@ -38,12 +40,19 @@ export function MarketplaceHeader({ seller = false }) {
           >
             <Icon name="user" />
           </Link>
-          <UnavailableButton
-            className="market-icon"
-            label="Shopping bag — not available in this phase"
-          >
-            <Icon name="bag" />
-          </UnavailableButton>
+          {!seller && auth.user?.role === 'buyer' && (
+            <Link
+              href="/buyer/cart"
+              aria-label={
+                cart?.data
+                  ? `Shopping cart, ${cart.data.total_quantity} packs`
+                  : 'Shopping cart'
+              }
+            >
+              <Icon name="bag" />
+              {cart?.data?.total_quantity}
+            </Link>
+          )}
           {auth.user && (
             <button className="market-text" onClick={auth.logout}>
               Log out

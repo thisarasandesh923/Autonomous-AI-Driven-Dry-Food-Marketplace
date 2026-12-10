@@ -81,7 +81,7 @@ def test_seller_patch_preflight_respects_origin_and_header_allowlists(client):
     assert rejected_origin.status_code == 400
     assert "access-control-allow-origin" not in rejected_origin.headers
     for override in (
-        {"Access-Control-Request-Method": "DELETE"},
+        {"Access-Control-Request-Method": "PUT"},
         {"Access-Control-Request-Headers": "x-unapproved"},
     ):
         assert api.options(path, headers={**headers, **override}).status_code == 400

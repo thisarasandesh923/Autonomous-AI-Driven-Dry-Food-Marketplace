@@ -1,8 +1,14 @@
-﻿import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { LoginPage } from '../pages/LoginPage'
-import { lazy, Suspense } from 'react'
 import { RegisterPage } from '../pages/RegisterPage'
 import { DashboardPage } from '../pages/DashboardPage'
+import { CartProvider } from '../features/cart/CartProvider'
+import { CartPage } from '../pages/buyer/CartPage'
+import {
+  CheckoutPage,
+  CheckoutConfirmationPage,
+} from '../pages/buyer/CheckoutPage'
+import { useCart } from '../features/cart/CartContext'
 import { CataloguePage } from '../pages/buyer/CataloguePage'
 import { ProductDetailsPage } from '../pages/buyer/ProductDetailsPage'
 import { SellerDashboardPage } from '../pages/seller/SellerDashboardPage'
@@ -21,6 +27,7 @@ const SellerPreviewPage = lazy(
 
 function Routes() {
   const auth = useAuth()
+  const cart = useCart()
   const location = useLocation()
   const path = location.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
   const [registered, setRegistered] = useState(false)
@@ -31,10 +38,16 @@ function Routes() {
     path === '/seller/products' ||
     path === '/seller/products/new' ||
     editProduct
+  const confirmation = /^\/buyer\/checkout\/confirmation\/([1-9]\d*)$/.exec(
+    path,
+  )
+  const buyerPage =
+    ['/buyer/dashboard', '/buyer/cart', '/buyer/checkout'].includes(path) ||
+    confirmation
   const protectedRole =
     path === '/seller/dashboard' || sellerProductPage
       ? 'seller'
-      : path === '/buyer/dashboard' || (productRoute && !demoEnabled)
+      : buyerPage || (productRoute && !demoEnabled)
         ? 'buyer'
         : null
   const destination = auth.user ? dashboardPath(auth.user.role) : '/login'
@@ -56,6 +69,12 @@ function Routes() {
       <ProductDetailsPage
         key={`${auth.user?.id}:${path}`}
         id={path.split('/')[2]}
+        onAddToCart={
+          cart.enabled
+            ? ({ product_id, quantity }) => cart.add(product_id, quantity)
+            : undefined
+        }
+        cartPending={cart.pending}
       />
     )
   if (demoEnabled && path === '/demo/seller/dashboard')
@@ -84,6 +103,10 @@ function Routes() {
       />
     )
   if (protectedRole === 'seller') return <SellerDashboardPage />
+  if (path === '/buyer/cart') return <CartPage />
+  if (path === '/buyer/checkout') return <CheckoutPage />
+  if (confirmation)
+    return <CheckoutConfirmationPage orderId={confirmation[1]} />
   if (protectedRole === 'buyer') return <DashboardPage />
   if (path === '/register')
     return (
@@ -112,7 +135,9 @@ function Routes() {
 export function App() {
   return (
     <AuthProvider>
-      <Routes />
+      <CartProvider>
+        <Routes />
+      </CartProvider>
     </AuthProvider>
   )
 }
