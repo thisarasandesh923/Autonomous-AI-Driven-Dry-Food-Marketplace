@@ -1,0 +1,92 @@
+.orders-panel {
+  display: grid;
+  gap: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.orders-panel h1,
+.orders-panel h2,
+.orders-panel h3 {
+  margin: 0;
+}
+
+.orders-panel address {
+  margin-block: 0.5rem;
+  font-style: normal;
+}
+
+.orders-list,
+.order-items {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--market-line, #ded8cb);
+  border-radius: 0.5rem;
+}
+
+.order-card p {
+  margin-block: 0.3rem;
+}
+
+.order-tracking {
+  display: grid;
+}
+
+.orders-actions,
+.order-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.order-progress {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.order-progress li {
+  border-bottom: 2px solid transparent;
+}
+
+.order-progress [aria-current='step'] {
+  font-weight: 700;
+  border-bottom-color: currentColor;
+}
+
+.orders-actions + .orders-list {
+  margin-top: 1rem;
+}
+
+.order-items li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+  border-bottom: 1px solid var(--market-line, #ded8cb);
+}
+
+.orders-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.orders-filter select {
+  border: 1px solid var(--market-line, #ded8cb);
+  border-radius: 0.25rem;
+  padding: 0.4rem;
+}

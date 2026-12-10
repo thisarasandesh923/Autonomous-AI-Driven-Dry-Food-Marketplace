@@ -215,3 +215,72 @@ def test_insufficient_stock_rejects_initial_and_repeat_add(stocked_cart):
         item = session.scalar(select(CartItem))
         assert item.quantity == 4
         assert session.get(Product, product_id).stock_quantity == 5
+
+
+def test_update_replaces_quantity_and_preserves_stock(stocked_cart):
+    api, db, _, buyer_id, product_id = stocked_cart
+    auth = headers(buyer_id)
+    item = api.post("/buyer/cart/items", headers=auth, json={"product_id": product_id, "quantity": 2}).json()
+    path = f"/buyer/cart/items/{item['id']}"
+    for invalid in [0, -1, 1.5, "3", True]:
+        assert api.patch(path, headers=auth, json={"quantity": invalid}).status_code == 422
+    assert api.patch(path, headers=auth, json={"quantity": 6}).status_code == 409
+    assert api.get("/buyer/cart", headers=auth).json()["total_quantity"] == 2
+    changed = api.patch(path, headers=auth, json={"quantity": 3})
+    assert changed.status_code == 200
+    assert changed.json()["quantity"] == 3
+    assert changed.json()["subtotal"] == "37.50"
+    assert api.get("/buyer/cart", headers=auth).json()["total_price"] == "37.50"
+    with Session(db) as session:
+        assert session.get(Product, product_id).stock_quantity == 5
+
+
+def test_inactive_product_stays_visible_and_removable(stocked_cart):
+    api, db, seller_id, buyer_id, product_id = stocked_cart
+    auth = headers(buyer_id)
+    request = {"product_id": product_id, "quantity": 1}
+    item = api.post("/buyer/cart/items", headers=auth, json=request).json()
+    path = f"/buyer/cart/items/{item['id']}"
+    other_id = product(api, seller_id, name="Dried Mango")
+    other = api.post("/buyer/cart/items", headers=auth, json={**request, "product_id": other_id}).json()
+    with Session(db) as session, session.begin():
+        session.get(Product, product_id).is_active = False
+    assert api.get("/buyer/cart", headers=auth).json()["items"][0]["product"]["is_active"] is False
+    assert api.post("/buyer/cart/items", headers=auth, json=request).status_code == 409
+    assert api.patch(path, headers=auth, json={"quantity": 2}).status_code == 409
+    removed = api.delete(path, headers=auth)
+    assert removed.status_code == 204
+    assert removed.content == b""
+    assert api.get("/buyer/cart", headers=auth).json()["items"] == [other]
+    assert api.delete(path, headers=auth).status_code == 404
+    with Session(db) as session:
+        assert session.get(Product, product_id).stock_quantity == 5
+
+
+@pytest.mark.parametrize("method", ["patch", "delete"])
+def test_cart_mutations_check_role_and_ownership(stocked_cart, method):
+    api, db, seller_id, buyer_id, product_id = stocked_cart
+    auth = headers(buyer_id)
+    other_buyer = user(db, "buyer", 2)
+    item = api.post("/buyer/cart/items", headers=auth, json={"product_id": product_id, "quantity": 1}).json()
+    path = f"/buyer/cart/items/{item['id']}"
+    call = getattr(api, method)
+    kwargs = {"json": {"quantity": 2}} if method == "patch" else {}
+    assert call(path, **kwargs).status_code == 401
+    assert call(path, headers=headers(seller_id), **kwargs).status_code == 403
+    assert call(path, headers=headers(other_buyer), **kwargs).status_code == 404
+    assert api.get("/buyer/cart", headers=auth).json()["items"] == [item]
+
+
+def test_cart_and_checkout_cors_preflights(client):
+    api, _ = client
+    for path, method, requested in [
+        ("/buyer/cart/items/1", "DELETE", "authorization"),
+        ("/buyer/orders", "POST", "authorization,content-type,idempotency-key"),
+    ]:
+        response = api.options(path, headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": method,
+            "Access-Control-Request-Headers": requested,
+        })
+        assert response.status_code == 200

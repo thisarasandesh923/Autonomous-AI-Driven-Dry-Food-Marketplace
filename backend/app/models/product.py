@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric, String, Text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric, String, Text, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.user import Base
@@ -30,3 +30,4 @@ class Product(Base):
     packaging: Mapped[str | None] = mapped_column(Text)
     shelf_life: Mapped[str | None] = mapped_column(String(100))
     storage_instructions: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(nullable=False, server_default=true())
