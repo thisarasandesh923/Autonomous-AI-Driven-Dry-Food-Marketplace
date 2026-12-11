@@ -18,7 +18,37 @@ Apply [migration 003](backend/migrations/003_create_orders_and_fulfillments.sql)
 
 Cancellation is a status update available to the assigned seller during PENDING and CONFIRMED. A row lock serializes status updates, and product locks serialize stock restoration against checkout and other inventory writes. Orders retain their original totals. Shipping progress is updated manually by sellers.
 
+## Docker PostgreSQL development and integration target
+
+Stage 04E.2 adds a separate, persistent Docker PostgreSQL target for this checkout. It does not replace the native PostgreSQL workflow documented below. See the [complete Docker setup and verification record](docs/integration/DOCKER_POSTGRES_SETUP.md).
+
+Run from the repository root in a non-elevated Windows PowerShell:
+
+```powershell
+Set-Location -LiteralPath 'D:\projects\DryLeaf-Buyer'
+
+# First run provisions the pinned PostgreSQL image and initializes existing migrations.
+& .\backend\scripts\start_marketplace.ps1 -Mode provision
+& .\backend\scripts\start_marketplace.ps1 -Mode verify
+
+# Start local API and Vite against the persistent development database.
+& .\backend\scripts\start_marketplace.ps1 -Mode serve
+```
+
+Open `http://127.0.0.1:5173`. Press Ctrl+C to stop the API and Vite. Stop PostgreSQL separately, without removing its data, using `& .\backend\scripts\start_marketplace.ps1 -Mode stop`. The Docker-backed backend and browser checks are:
+
+```powershell
+& .\backend\scripts\start_marketplace.ps1 -Mode pytest
+$env:PLAYWRIGHT_CHANNEL = 'chrome'
+& .\backend\scripts\start_marketplace.ps1 -Mode browser
+& .\backend\scripts\start_marketplace.ps1 -Mode persistence
+```
+
+The approved Docker target uses PostgreSQL 17.11 at `127.0.0.1:55433`, system identifier `7717951785901502502`, integration database `dryleaf_sprint2_integration`, development database `dryleaf_development`, and persistent volume `dryleaf-marketplace-postgres-data`. Credentials are generated and ACL-protected under `%LOCALAPPDATA%\DryLeaf\marketplace-postgres`. Do not expose those files or remove the volume. Replacing a container or cluster requires explicit identity review and reapproval. `pytest` disables the pytest cache provider and uses the isolated integration database.
+
 ## Manual website startup
+
+The following instructions describe the existing native Final Integration target. They remain available and are not changed by the Docker workflow.
 
 The Final Integration runner uses PostgreSQL 17.11, system identifier `7717692804364915296`, and database `dryleaf_sprint2_integration` at `127.0.0.1:55433`. Run this from a **non-elevated Windows PowerShell** under `LAPTOP-JS4RHB10\thisara sandesh` or the provisioning account `CodexSandboxOffline`. The runner checks the existing cluster identity, the approved SCRAM configuration, and the application role before serving traffic.
 

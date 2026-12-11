@@ -100,14 +100,16 @@ test('buyer recovers a checkout after a lost response and tracks seller fulfillm
   const sellerPage = await browser.newPage({ baseURL })
   try {
     await signIn(buyerPage, buyer)
-    const catalogueResponse = buyerPage.waitForResponse((response) => {
-      const url = new URL(response.url())
-      return (
-        url.origin === live && url.pathname === '/products' && response.ok()
-      )
-    })
+    const catalogueResponse = buyerPage
+      .waitForResponse((response) => {
+        const url = new URL(response.url())
+        return (
+          url.origin === live && url.pathname === '/products' && response.ok()
+        )
+      })
+      .then((response) => response.json())
     await buyerPage.goto('/products?search=Dried+Pineapple')
-    const catalogue = await (await catalogueResponse).json()
+    const catalogue = await catalogueResponse
     expect(catalogue.items).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: productId })]),
     )
@@ -322,7 +324,7 @@ test('buyer explicitly places a new order after replay finds no committed order'
   const buyer = await createAccount(request, 'buyer')
   const seller = await createAccount(request, 'seller')
   await signIn(page, seller)
-  await page.getByRole('link', { name: 'Add Product' }).click()
+  await page.getByRole('link', { name: 'Add Product', exact: true }).click()
   await expect(
     page.getByLabel('Price', { exact: true }),
   ).toHaveAccessibleDescription('Enter the price per pack in USD.')

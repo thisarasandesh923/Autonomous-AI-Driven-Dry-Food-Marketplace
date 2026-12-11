@@ -14,6 +14,7 @@ from tests import final_postgres as target
     ("role", "unexpected"),
 ])
 def test_mismatched_target_is_rejected_before_schema_creation(monkeypatch, field, value):
+    monkeypatch.setenv("DRYLEAF_PG_TARGET", "native")
     identity = {
         "database": target.DATABASE, "role": target.ADMIN_ROLE,
         "address": target.HOST, "port": target.PORT, "directory": str(target.CLUSTER),
@@ -39,6 +40,7 @@ def test_mismatched_target_is_rejected_before_schema_creation(monkeypatch, field
 
 @pytest.mark.parametrize("name", ["PGHOSTADDR", "PGPORT", "PGDATABASE", "PGSERVICE", "PGOPTIONS"])
 def test_inherited_pg_override_is_rejected_before_connect(monkeypatch, name):
+    monkeypatch.setenv("DRYLEAF_PG_TARGET", "native")
     driver = Mock()
     monkeypatch.setattr(target.psycopg, "connect", driver)
     monkeypatch.setenv(name, "unexpected")
@@ -48,6 +50,7 @@ def test_inherited_pg_override_is_rejected_before_connect(monkeypatch, name):
 
 
 def test_changed_server_identity_blocks_schema_cleanup(monkeypatch):
+    monkeypatch.setenv("DRYLEAF_PG_TARGET", "native")
     identity = (target.DATABASE, target.ADMIN_ROLE, target.HOST, target.PORT,
                 str(target.CLUSTER), target.VERSION, target.HOST, "expected")
     connection, replacement = MagicMock(), Mock()

@@ -10,13 +10,15 @@ if (
   process.env.VITE_DATA_MODE !== 'api' ||
   !process.env.DRYLEAF_PG_PYTHON
 ) {
-  throw new Error('Use the Final Integration PostgreSQL runner in explicit API mode.')
+  throw new Error(
+    'Use the Final Integration PostgreSQL runner in explicit API mode.',
+  )
 }
 
 export default {
   ...baseline,
   testMatch:
-    /(?:seller-postgres|seller-integration|auth-integration|marketplace|orders-integration)\.spec\.js$/,
+    /(?:seller-postgres|seller-center|seller-integration|auth-integration|buyer-journey|marketplace|orders-integration|storefront|login|register)\.spec\.js$/,
   retries: 0,
   workers: 1,
   outputDir: './test-results/postgres-final-integration',

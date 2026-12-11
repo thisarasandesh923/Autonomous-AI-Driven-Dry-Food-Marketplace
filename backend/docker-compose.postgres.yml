@@ -1,0 +1,32 @@
+name: dryleaf-marketplace-pg
+
+services:
+  postgres:
+    image: postgres:17.11@sha256:996e9dc583ba9f0265a2c75547a9c95fb22c251e394749cab205a0a00e1856a1
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_bootstrap_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=scram-sha-256
+    secrets:
+      - postgres_bootstrap_password
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    shm_size: 128mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+secrets:
+  postgres_bootstrap_password:
+    file: ${DRYLEAF_PG_BOOTSTRAP_SECRET:?Run the DryLeaf PostgreSQL provisioner first}
+
+volumes:
+  postgres_data:
+    name: dryleaf-marketplace-postgres-data

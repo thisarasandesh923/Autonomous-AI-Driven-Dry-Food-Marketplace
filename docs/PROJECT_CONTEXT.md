@@ -359,3 +359,39 @@ database connectivity or passing test results.
 
 Update this document when significant project
 architecture or implementation changes occur.
+
+## 15. Stage 05A Current Implementation Snapshot
+
+The preceding implementation and target sections describe an earlier
+repository baseline. For current Sprint 2 behavior and runtime evidence,
+use this snapshot together with the linked integration records.
+
+The integrated marketplace currently includes:
+
+- Public storefront and buyer/seller registration and login using the
+  existing JWT authentication and role checks.
+- An authenticated buyer catalogue with search, filters, product
+  details, availability, cart, checkout, order confirmation and order
+  tracking.
+- Seller Center with a dashboard, owned-product creation and
+  management, stock and availability, and seller fulfillment status
+  updates.
+- PostgreSQL-backed order creation and seller-specific fulfillments;
+  inventory changes use the existing transaction and ownership rules.
+- A separate local Docker PostgreSQL development/test environment.
+  The native PostgreSQL test path remains supported.
+
+The frontend is React, Vite, JavaScript and CSS. The backend is Python,
+FastAPI, SQLAlchemy and Pydantic, with PostgreSQL and the existing JWT
+authentication. Backend, unit, lint/build and browser verification
+evidence is recorded in
+[`integration/DOCKER_POSTGRES_SETUP.md`](integration/DOCKER_POSTGRES_SETUP.md)
+and the current
+[`integration/MARKETPLACE_UX_PLAN.md`](integration/MARKETPLACE_UX_PLAN.md).
+
+Payment remains simulated with `TEST_PAYMENT`; no real payment is
+processed. Automated vendor verification, quality-compliance
+automation, functional AI forecasting or recommendations, full
+administrator functionality, and external courier integration remain
+deferred. Seller fulfillment responses still omit payment status; see
+[`ORDER_INTEGRATION.md`](../ORDER_INTEGRATION.md).

@@ -174,7 +174,7 @@ The [28 local seller screenshots](../../frontend/test-results/stage04d/seller-ce
 
 ## Stage 04E verification checkpoint
 
-Actual checkpoint: `06559eab9ec2d012600f2e76592395b320cf062a` (`feat(ux): enhance seller onboarding and fulfillment workspace`). The branch remained `feature/sprint2-marketplace-ux`; no push or merge was performed.
+Implementation baseline: `06559eab9ec2d012600f2e76592395b320cf062a` (`feat(ux): enhance seller onboarding and fulfillment workspace`). The Stage 04E verification documentation checkpoint is `c42f8545861dbd2e506391973689147701e12287` (`docs(integration): record Stage 04E verification checkpoint`), whose parent is that implementation commit. The branch remained `feature/sprint2-marketplace-ux`; no push or merge was performed.
 
 ### Executed verification
 
@@ -202,3 +202,17 @@ Required transfer step: stop the ordinary PostgreSQL service if needed, transfer
 - PostgreSQL concurrency, idempotency replay, rollback and stock restoration remain unverified in this checkout.
 - Prettier reports baseline formatting differences outside the reviewed Stage 04D scope.
 - Seller fulfillment responses omit payment status; the existing UI limitation remains documented and no contract was added.
+
+## Stage 04E.2 Docker PostgreSQL verification
+
+Stage 04E.2 is complete for the approved local Docker target. The earlier Stage 04E checkpoint's unavailable-native-PostgreSQL blocker is historical and is superseded by this isolated Docker environment; the native PostgreSQL guard and default behavior remain intact.
+
+- PostgreSQL 17.11 is pinned to image digest `sha256:996e9dc583ba9f0265a2c75547a9c95fb22c251e394749cab205a0a00e1856a1`, loopback endpoint `127.0.0.1:55433`, system identifier `7717951785901502502`, and named volume `dryleaf-marketplace-postgres-data`.
+- Integration tests and local development use separate databases and roles. Public database connections were revoked; integration roles cannot connect to the development database.
+- The backend suite passed 148 tests, the real PostgreSQL Chrome suite passed 35 scenarios, and the frontend suite passed 104 tests. ESLint, production build, and targeted Prettier checks passed.
+- Persistence checks retained synthetic development accounts/listing through browser refresh, frontend/backend restarts, and Compose stop/start. The system identifier and volume remained unchanged.
+- The inaccessible `.pytest_cache/` warning was resolved without changing directory contents or ACLs: the cache is Git-ignored, has no tracked files, and PostgreSQL test runs disable pytest's cache provider.
+- Full Prettier still reports 55 untouched baseline frontend files. Cross-member reviews remain outstanding; no approval is implied.
+- The integration operator subsequently confirmed that the complete website started successfully and the manual acceptance checklist was satisfactory. This is operator-reported acceptance, not an automated test rerun in Stage 05A.
+
+See the [Docker PostgreSQL setup and verification record](./DOCKER_POSTGRES_SETUP.md), [Sprint 2 integration status](./SPRINT_2_INTEGRATION_STATUS.md#stage-04e2-docker-postgresql-addendum), and [operator startup commands](../../ORDER_INTEGRATION.md#docker-postgresql-development-and-integration-target). No push or merge was performed.

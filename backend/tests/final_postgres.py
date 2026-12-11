@@ -39,6 +39,10 @@ def clear_pg_environment():
 
 @lru_cache(maxsize=1)
 def cluster_identifier():
+    if os.getenv("DRYLEAF_PG_TARGET") == "docker":
+        from tests.docker_postgres_target import cluster_identifier as docker_identifier
+
+        return docker_identifier()
     if ROOT != APPROVED_ROOT or not CLUSTER.is_dir() or CLUSTER.resolve() != CLUSTER:
         raise RuntimeError("The approved Final Integration cluster is unavailable")
     result = subprocess.check_output([str(BIN / "pg_controldata.exe"), str(CLUSTER)], text=True)
@@ -69,10 +73,35 @@ def verify(connection, database, role, expected_identifier):
 
 
 def credential(name):
+    if os.getenv("DRYLEAF_PG_TARGET") == "docker":
+        from tests.docker_postgres_target import credential as docker_credential
+
+        return docker_credential(name)
     return (ROOT / name).read_text(encoding="ascii").strip()
 
 
 def connect(*, database=DATABASE, role=APP_ROLE, schema="public", password=None, autocommit=True):
+    if os.getenv("DRYLEAF_PG_TARGET") == "docker":
+        from tests import docker_postgres_target
+
+        if (database, role) == (
+            docker_postgres_target.DEVELOPMENT_DATABASE,
+            docker_postgres_target.DEVELOPMENT_ROLE,
+        ):
+            if schema != "public" or password is not None:
+                raise RuntimeError("The development target is only available to the local application runtime.")
+            return docker_postgres_target.connect_development(
+                database=database,
+                role=role,
+                autocommit=autocommit,
+            )
+        return docker_postgres_target.connect(
+            database=database,
+            role=role,
+            schema=schema,
+            password=password,
+            autocommit=autocommit,
+        )
     if (database, role) not in {(DATABASE, APP_ROLE), (DATABASE, ADMIN_ROLE), ("postgres", ADMIN_ROLE)}:
         raise RuntimeError("Database and role are outside the approved Final Integration target")
     if any(key.upper().startswith("PG") for key in os.environ):
@@ -109,6 +138,12 @@ def migrate(connection, *, bootstrap=False, migrations=MIGRATIONS):
 
 @contextmanager
 def isolated_schema():
+    if os.getenv("DRYLEAF_PG_TARGET") == "docker":
+        from tests.docker_postgres_target import isolated_schema as docker_schema
+
+        with docker_schema() as schema:
+            yield schema
+        return
     name = f"integration_{uuid4().hex}"
     with connect(role=ADMIN_ROLE, password=credential("admin.password")) as conn:
         conn.execute(sql.SQL("CREATE SCHEMA {} AUTHORIZATION {}").format(sql.Identifier(name), sql.Identifier(APP_ROLE)))
@@ -121,6 +156,12 @@ def isolated_schema():
 
 @contextmanager
 def isolated_engine():
+    if os.getenv("DRYLEAF_PG_TARGET") == "docker":
+        from tests.docker_postgres_target import isolated_engine as docker_engine
+
+        with docker_engine() as db:
+            yield db
+        return
     with isolated_schema() as schema:
         with connect(schema=schema) as conn:
             migrate(conn, bootstrap=True)
