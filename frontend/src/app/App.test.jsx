@@ -81,11 +81,13 @@ describe('public onboarding', () => {
   )
 })
 let calls
+let recentOrders
 let failDashboard
 beforeEach(() => {
   sessionStorage.clear()
   window.history.replaceState(null, '', '/login')
   calls = []
+  recentOrders = { items: [], total: 0, page: 1, page_size: 3 }
   failDashboard = null
   vi.stubGlobal(
     'fetch',
@@ -110,16 +112,54 @@ beforeEach(() => {
           ),
         }
       else if (path === '/auth/me') data = account(role)
-      else if (failDashboard) {
+      else if (failDashboard && path === '/buyer/orders') {
         status = failDashboard
         data = { detail: status === 403 ? 'Access denied.' : 'Invalid token' }
-      } else
+      } else if (path === '/buyer/cart')
+        data = {
+          items: [],
+          total_items: 0,
+          total_quantity: 0,
+          total_price: '0.00',
+        }
+      else if (path === '/buyer/orders') data = recentOrders
+      else if (path === '/products')
+        data = { items: [], total: 0, page: 1, page_size: 20 }
+      else
         data = { message: `Welcome to ${role} dashboard`, user: account(role) }
       return { ok: status < 400, status, json: async () => data }
     }),
   )
 })
 afterEach(() => vi.unstubAllGlobals())
+
+it('displays the server order count independently of the recent page size', async () => {
+  recentOrders = {
+    items: [
+      {
+        id: 12,
+        created_at: '2026-12-01T12:00:00Z',
+        currency: 'USD',
+        total_price: '15.00',
+        status: 'PROCESSING',
+        payment_status: 'NOT_PAID',
+        product_names: ['Pepper'],
+      },
+    ],
+    total: 17,
+    page: 1,
+    page_size: 3,
+  }
+  sessionStorage.setItem('dryleaf.access_token', 'buyer-token')
+  window.history.replaceState(null, '', '/buyer/dashboard')
+  render(<App />)
+  expect(await screen.findByText('17 orders in total')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Order #12' })).toHaveAttribute(
+    'href',
+    '/buyer/orders/12',
+  )
+  expect(screen.getByText('Processing')).toBeVisible()
+})
 
 describe('application authentication integration (mock HTTP)', () => {
   for (const role of ['buyer', 'seller']) {
@@ -134,11 +174,14 @@ describe('application authentication integration (mock HTTP)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
       if (role === 'seller')
         await screen.findByRole('heading', { name: 'Inventory' })
-      else await screen.findByText(`Welcome to ${role} dashboard`)
+      else await screen.findByText('0 orders in total')
       expect(window.location.pathname).toBe(`/${role}/dashboard`)
       expect(
-        calls.find((call) => call.path === `/${role}/dashboard`).headers
-          .Authorization,
+        calls.find(
+          (call) =>
+            call.path ===
+            (role === 'buyer' ? '/buyer/orders' : '/seller/dashboard'),
+        ).headers.Authorization,
       ).toBe(`Bearer ${role}-token`)
       view.unmount()
       window.history.replaceState(
@@ -149,7 +192,7 @@ describe('application authentication integration (mock HTTP)', () => {
       render(<App />)
       if (role === 'seller')
         await screen.findByRole('heading', { name: 'Inventory' })
-      else await screen.findByText(`Welcome to ${role} dashboard`)
+      else await screen.findByText('0 orders in total')
       await waitFor(() =>
         expect(window.location.pathname).toBe(`/${role}/dashboard`),
       )

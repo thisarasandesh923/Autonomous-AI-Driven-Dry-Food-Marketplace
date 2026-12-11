@@ -1,5 +1,6 @@
-const list = (get, path, { page, status }, signal) => {
+const list = (get, path, { page, page_size, status }, signal) => {
   const query = new URLSearchParams({ page })
+  if (page_size) query.set('page_size', page_size)
   if (status) query.set('status', status)
   return get(`${path}?${query}`, { signal })
 }

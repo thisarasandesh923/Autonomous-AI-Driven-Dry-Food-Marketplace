@@ -80,11 +80,14 @@ test('buyer discovers seller-created packs, filters, paginates and opens details
   ).toBe(201)
 
   await login(page, await register(request, 'buyer'))
-  await page.getByRole('link', { name: /Browse the pantry/ }).click()
+  await page.getByRole('link', { name: /Continue shopping/i }).click()
   await page.getByLabel('Category name').fill(category)
   await page.getByRole('button', { name: 'Apply filters' }).click()
   await expect(page.locator('.product-card')).toHaveCount(2)
-  await page.getByLabel('Seller ID').fill(String(mango.seller_id))
+  await page.getByRole('link', { name: mango.name, exact: true }).click()
+  await page.getByRole('link', { name: /Browse seller’s products/ }).click()
+  await expect(page).toHaveURL(new RegExp('seller_id=' + mango.seller_id))
+  await page.getByLabel('Category name').fill(category)
   await page.getByLabel('Minimum', { exact: true }).fill('8.00')
   await page.getByLabel('Maximum', { exact: true }).fill('8.00')
   await page
@@ -201,7 +204,7 @@ test('catalogue network failure can be retried without showing demo data', async
 }) => {
   await login(page, await register(request, 'buyer'))
   await page.context().setOffline(true)
-  await page.getByRole('link', { name: /Browse the pantry/ }).click()
+  await page.getByRole('link', { name: /Continue shopping/i }).click()
   await expect(page.getByRole('alert')).toContainText('Unable to reach DryLeaf')
   await expect(page.locator('.product-card')).toHaveCount(0)
   await page.context().setOffline(false)

@@ -4,7 +4,7 @@ import { money } from '../api'
 import { UnavailableButton } from '../../../components/marketplace/States'
 import { Icon } from '../../../components/marketplace/Icon'
 import { demoEnabled } from '../../../config/dataMode'
-import { livePrice } from '../apiService'
+import { liveCurrency, livePrice } from '../apiService'
 
 export function ProductPurchasePanel({
   product,
@@ -67,6 +67,7 @@ function LivePurchasePanel({ product, onAddToCart, cartPending }) {
       <p className="detail-price">
         {livePrice(product.price)} <span>/ {product.pack_size}</span>
       </p>
+      {!liveCurrency && <small>Listing currency unconfirmed.</small>}
       <div className="purchase-actions">
         <QuantitySelector
           quantity={quantity}

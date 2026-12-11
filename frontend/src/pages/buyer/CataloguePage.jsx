@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import { BuyerLayout } from '../../layouts/BuyerLayout'
 import { useLocation, navigate } from '../../app/navigation'
 import { catalogueApi } from '../../features/catalogue/api'
@@ -23,6 +23,8 @@ function useCatalogue(query) {
 }
 
 export function CataloguePage() {
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const filtersButton = useRef(null)
   const location = useLocation()
   const query = new URL(location, window.location.origin).search.slice(1)
   const params = new URLSearchParams(query)
@@ -30,6 +32,17 @@ export function CataloguePage() {
   const searchLabel = demoEnabled
     ? 'Search foods, ingredients or sellers'
     : 'Search product names and descriptions'
+  const filterLabels = {
+    search: 'Search',
+    category: 'Category',
+    in_stock: 'Availability',
+    min_price: 'Minimum price',
+    max_price: 'Maximum price',
+    seller_id: 'Seller',
+  }
+  const appliedFilters = Object.entries(filterLabels).filter(([key]) =>
+    params.has(key),
+  )
   const resource = useCatalogue(query)
   useEffect(() => {
     if (!resource.data) return
@@ -46,6 +59,10 @@ export function CataloguePage() {
     navigate(`/products?${next}`, { state: { scroll: window.scrollY } })
   }
   function applyFilters(values) {
+    if (filtersOpen) {
+      setFiltersOpen(false)
+      filtersButton.current?.focus()
+    }
     const next = new URLSearchParams(query)
     next.delete('page')
     for (const [key, input] of values) {
@@ -60,14 +77,11 @@ export function CataloguePage() {
   return (
     <BuyerLayout>
       <title>Shop pantry · DryLeaf</title>
-      <p className="market-breadcrumb">Home / Shop pantry</p>
+
       <div className="catalogue-heading">
         <div>
           <h1>The island pantry.</h1>
-          <p>
-            Good ingredients, honest origins. Find something worth bringing
-            home.
-          </p>
+          <p>Explore dry foods by category, price and pack availability.</p>
         </div>
         {demoEnabled && <span className="market-badge">United Kingdom</span>}
       </div>
@@ -117,21 +131,34 @@ export function CataloguePage() {
         <div className="catalogue-body">
           {resource.data && (
             <>
-              {demoEnabled ? (
-                <CatalogueFilters
-                  facets={resource.data.facets}
-                  params={params}
-                  update={update}
-                  reset={reset}
-                />
-              ) : (
-                <LiveCatalogueFilters
-                  key={query}
-                  params={params}
-                  apply={applyFilters}
-                  reset={reset}
-                />
-              )}
+              <div className="buyer-filter-column">
+                <button
+                  ref={filtersButton}
+                  className="filter-toggle market-outline"
+                  aria-expanded={filtersOpen}
+                  aria-controls="pantry-filters"
+                  onClick={() => setFiltersOpen(!filtersOpen)}
+                >
+                  Filters
+                </button>
+                <div id="pantry-filters" data-open={filtersOpen}>
+                  {demoEnabled ? (
+                    <CatalogueFilters
+                      facets={resource.data.facets}
+                      params={params}
+                      update={update}
+                      reset={reset}
+                    />
+                  ) : (
+                    <LiveCatalogueFilters
+                      key={query}
+                      params={params}
+                      apply={applyFilters}
+                      reset={reset}
+                    />
+                  )}
+                </div>
+              </div>
               <section
                 className="min-w-0 wrap-anywhere"
                 aria-label="Product results"
@@ -169,6 +196,34 @@ export function CataloguePage() {
                     </select>
                   </label>
                 </div>
+                {!demoEnabled && appliedFilters.length > 0 && (
+                  <div className="filter-chips" aria-label="Applied filters">
+                    {appliedFilters.map(([key, label]) => {
+                      const value = params.get(key)
+                      const text =
+                        key === 'seller_id'
+                          ? 'Selected seller'
+                          : key === 'in_stock'
+                            ? value === 'true'
+                              ? 'In stock'
+                              : 'Out of stock'
+                            : label + ' · ' + value
+                      return (
+                        <button
+                          key={key}
+                          className="market-badge"
+                          aria-label={'Remove filter: ' + text}
+                          onClick={() => update(key, [])}
+                        >
+                          {text} ×
+                        </button>
+                      )
+                    })}
+                    <button className="buyer-link" onClick={reset}>
+                      Clear filters
+                    </button>
+                  </div>
+                )}
                 {demoEnabled && (
                   <div className="filter-chips">
                     <span className="market-badge">United Kingdom</span>

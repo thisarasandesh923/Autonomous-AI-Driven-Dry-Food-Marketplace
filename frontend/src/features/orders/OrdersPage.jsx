@@ -23,6 +23,14 @@ function OrdersPage({ seller = false }) {
   return (
     <OrderLayout seller={seller}>
       <h1>{seller ? 'Orders' : 'My Orders'}</h1>
+      {!seller && (
+        <>
+          <title>My orders · DryLeaf</title>
+          <p className="buyer-lead">
+            Review your purchases and track each seller’s fulfillment.
+          </p>
+        </>
+      )}
       {seller && (
         <label className="orders-filter">
           Fulfillment status
@@ -45,7 +53,16 @@ function OrdersPage({ seller = false }) {
       <OrderState resource={resource}>
         {(data) => (
           <>
-            {data.items.length === 0 && <p>No orders to show.</p>}
+            {data.items.length === 0 && (
+              <div className={seller ? undefined : 'buyer-surface'}>
+                <p>No orders to show.</p>
+                {!seller && (
+                  <Link className="buyer-link" href="/products">
+                    Continue shopping →
+                  </Link>
+                )}
+              </div>
+            )}
             <ul className="orders-list">
               {data.items.map((item) => (
                 <li key={item.id} className="order-card">
@@ -65,7 +82,9 @@ function OrdersPage({ seller = false }) {
                   </div>
                   <div>
                     <p>
-                      <strong>{statusLabel(item.status)}</strong>
+                      <strong className={seller ? undefined : 'buyer-status'}>
+                        {statusLabel(item.status)}
+                      </strong>
                     </p>
                     {!seller && (
                       <p>Test payment · {statusLabel(item.payment_status)}</p>

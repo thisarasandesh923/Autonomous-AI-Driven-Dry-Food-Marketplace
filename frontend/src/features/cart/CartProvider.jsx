@@ -159,6 +159,8 @@ function BuyerCart({ enabled, buyerId, request, children }) {
         canRecoverCheckout: Boolean(savedAttempt),
         loading: resource.loading,
         error: resource.error,
+        // The editor keeps its rows mounted during a refresh. Checkout consumes current data.
+        lastConfirmedCart: enabled ? resource.data : null,
         data: enabled && !resource.loading ? resource.data : null,
         refresh,
         add: (id, quantity) => mutate(() => cartApi.add(request, id, quantity)),

@@ -1,4 +1,5 @@
-﻿import { useState } from 'react'
+import { catalogueOrigin } from '../../app/navigation'
+import { useState } from 'react'
 import { Link } from '../../components/Link'
 import { Notice } from '../../components/marketplace/States'
 
@@ -38,7 +39,16 @@ export function AddToCart({
       {feedback && (
         <Notice error={feedback.error}>
           {feedback.text}{' '}
-          {!feedback.error && <Link href="/buyer/cart">View cart</Link>}
+          {!feedback.error && (
+            <span className="buyer-actions">
+              <Link className="buyer-link" href="/buyer/cart">
+                View cart
+              </Link>
+              <Link className="buyer-link" href={catalogueOrigin().url}>
+                Continue shopping
+              </Link>
+            </span>
+          )}
         </Notice>
       )}
     </div>

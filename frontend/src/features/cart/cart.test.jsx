@@ -476,7 +476,7 @@ it('discards Buyer A cart results that arrive after Buyer B signs in', async () 
     await oldCart.promise
   })
   expect(screen.queryByText('Buyer A private item')).toBeNull()
-  expect(screen.getByText(/Total \(1 packs\)/)).toBeVisible()
+  expect(screen.getByText(/Total \(1 pack\)/)).toBeVisible()
   expect(screen.queryByText(/Total \(4 packs\)/)).toBeNull()
 })
 

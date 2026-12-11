@@ -40,13 +40,23 @@ for (const role of ['buyer', 'seller']) {
         page.getByRole('heading', { name: 'Inventory' }),
       ).toBeVisible()
     else
-      await expect(page.getByText('Welcome to Buyer Dashboard!')).toBeVisible()
+      await expect(
+        page.getByRole('heading', { name: 'Welcome, Kamal Perera' }),
+      ).toBeVisible()
+    if (role === 'buyer')
+      await expect(page.getByText('0 orders in total')).toBeVisible()
     const protectedRequest = requests.find(
-      (request) => request.path === `/${role}/dashboard`,
+      (request) =>
+        request.path ===
+        (role === 'buyer' ? '/buyer/orders' : '/seller/dashboard'),
     )
     expect(protectedRequest.headers.authorization).toMatch(/^Bearer /)
     await page.reload()
-    await expect(page.getByText(email)).toBeVisible()
+    await expect(
+      role === 'buyer'
+        ? page.getByRole('heading', { name: 'Welcome, Kamal Perera' })
+        : page.getByText(email),
+    ).toBeVisible()
     expect(requests.some((request) => request.path === '/auth/me')).toBe(true)
     await page.goto(`/${role === 'buyer' ? 'seller' : 'buyer'}/dashboard`)
     await expect(page).toHaveURL(new RegExp(`/${role}/dashboard$`))

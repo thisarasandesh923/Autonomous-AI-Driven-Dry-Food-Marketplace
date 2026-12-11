@@ -65,20 +65,6 @@ export function LiveCatalogueFilters({ params, apply, reset }) {
           </div>
         </fieldset>
         <fieldset>
-          <legend>Seller</legend>
-          <label>
-            Seller ID
-            <input
-              name="seller_id"
-              className={fieldClass}
-              type="number"
-              min="1"
-              step="1"
-              defaultValue={params.get('seller_id') || ''}
-            />
-          </label>
-        </fieldset>
-        <fieldset>
           <legend>Availability</legend>
           <label>
             Stock

@@ -44,6 +44,11 @@ function FulfillmentProgress({ fulfillment, currency }) {
           {progress.map((step) => (
             <li
               key={step}
+              className={
+                progress.indexOf(step) < progress.indexOf(fulfillment.status)
+                  ? 'step-reached'
+                  : undefined
+              }
               aria-current={fulfillment.status === step ? 'step' : undefined}
             >
               {statusLabel(step)}
@@ -72,28 +77,50 @@ export function BuyerOrderDetailsPage({ id }) {
 
   return (
     <OrderLayout>
-      <Link href="/buyer/orders">Back to My Orders</Link>
+      <title>{`Order #${id} · DryLeaf`}</title>
+      <Link className="buyer-link" href="/buyer/orders">
+        Back to My Orders
+      </Link>
       <h1>Order #{id}</h1>
       <OrderState resource={resource}>
         {(order) => (
           <>
-            <p>
-              Placed <OrderDate value={order.created_at} />
-            </p>
-            <p>
-              Status <strong>{statusLabel(order.status)}</strong>
-            </p>
-            <p>
-              Original total{' '}
-              <strong>
-                <Amount value={order.total_price} currency={order.currency} />
-              </strong>
-            </p>
-            <p>Test payment · {statusLabel(order.payment_status)}</p>
-            <DeliveryAddress delivery={order.delivery} />
+            <div className="buyer-order-overview buyer-surface">
+              <div>
+                <p>
+                  Placed <OrderDate value={order.created_at} />
+                </p>
+                <p>
+                  Order status{' '}
+                  <strong className="buyer-status">
+                    {statusLabel(order.status)}
+                  </strong>
+                </p>
+                <p>
+                  Original total{' '}
+                  <strong>
+                    <Amount
+                      value={order.total_price}
+                      currency={order.currency}
+                    />
+                  </strong>
+                </p>
+                <p>Test payment · {statusLabel(order.payment_status)}</p>
+              </div>
+              <DeliveryAddress delivery={order.delivery} />
+            </div>
             <section>
               <h2>Fulfillment tracking</h2>
-              <p>Statuses are updated by each seller.</p>
+              <p>
+                Each seller fulfills their part of this order. The order status
+                summarizes all fulfillments.
+              </p>
+              {order.status === 'PARTIALLY_CANCELLED' && (
+                <p>
+                  Some fulfillments were delivered and others were cancelled.
+                  The original total records the order as placed.
+                </p>
+              )}
               <div className="orders-actions">
                 <button
                   type="button"

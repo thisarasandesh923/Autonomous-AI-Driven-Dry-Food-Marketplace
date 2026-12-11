@@ -1614,3 +1614,310 @@
     flex-wrap: wrap;
   }
 }
+
+/* Buyer shopping journey */
+.buyer-page-head,
+.buyer-welcome {
+  margin-block: 24px;
+}
+.buyer-welcome {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  overflow: hidden;
+  background: #e4eddf;
+  border-radius: 14px;
+}
+.buyer-welcome > div {
+  align-self: center;
+  padding: clamp(24px, 4vw, 60px);
+  overflow-wrap: anywhere;
+}
+.buyer-welcome p {
+  margin: 12px 0 22px;
+  font-size: 16px;
+}
+.buyer-welcome img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  contain: size;
+  object-fit: cover;
+}
+.buyer-overview,
+.buyer-order-overview,
+.buyer-checkout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 24px;
+  align-items: start;
+}
+.buyer-surface,
+.buyer-confirmation {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: clamp(18px, 2.6vw, 36px);
+  overflow-wrap: anywhere;
+}
+.buyer-surface h2 {
+  margin-bottom: 12px;
+}
+.buyer-amount,
+.buyer-surface small {
+  display: block;
+}
+.buyer-amount {
+  font-size: 26px;
+  color: var(--color-primary);
+  margin-top: 8px;
+}
+.buyer-section-head,
+.buyer-actions,
+.buyer-recent li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+.buyer-actions {
+  justify-content: flex-start;
+}
+.marketplace .buyer-link,
+.buyer-section-head a,
+.buyer-recent a,
+.marketplace .product-view {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.buyer-recent li {
+  padding-block: 10px;
+  border-top: 1px solid var(--color-border);
+}
+.buyer-recent {
+  margin-top: 14px;
+}
+.buyer-status {
+  display: inline-block;
+  padding: 4px 10px;
+  color: var(--color-primary);
+  background: #e2eddf;
+  border-radius: 6px;
+}
+.buyer-discover {
+  margin-top: 36px;
+}
+.buyer-discover .product-grid,
+.buyer-lead {
+  margin-block: 16px 24px;
+}
+.catalogue-heading {
+  margin-top: 24px;
+}
+.filter-toggle {
+  display: none;
+}
+.product-card {
+  min-width: 0;
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 12px 14px 16px;
+  overflow-wrap: anywhere;
+}
+.product-card .product-photo,
+.product-card .product-placeholder {
+  height: clamp(100px, 12vw, 166px);
+  aspect-ratio: auto;
+  border-radius: 6px;
+}
+.product-placeholder {
+  background: #e8ede3;
+  color: #54705d;
+}
+.product-card .product-placeholder svg {
+  width: 28px;
+}
+.product-card .product-price {
+  flex-wrap: wrap;
+}
+.product-view {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.detail-gallery > .product-placeholder {
+  aspect-ratio: 1.8;
+}
+.marketplace .quantity button,
+.filter-chips button,
+.filter-heading button,
+.catalogue-toolbar select {
+  min-height: 44px;
+}
+.marketplace .quantity button {
+  min-width: 44px;
+}
+.product-information h2,
+.checkout-form h2 {
+  margin-block: 0 16px;
+}
+.buyer-cart-line {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+.buyer-cart-line > .product-placeholder,
+.buyer-cart-line > .product-photo {
+  width: 84px;
+  height: 72px;
+  padding: 0;
+  gap: 2px;
+  border-radius: 6px;
+}
+.buyer-cart-line .product-placeholder svg {
+  height: 22px;
+}
+.buyer-cart-line .product-placeholder span {
+  font-size: 10px;
+}
+.buyer-cart-description h2 {
+  font-size: 22px;
+}
+.buyer-cart-line .purchase-actions {
+  margin: 0;
+}
+.buyer-cart-line > .market-notice {
+  grid-column: 1/-1;
+}
+.buyer-cart-line input {
+  min-height: 44px;
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  padding-inline: 8px;
+}
+.buyer-cart-total {
+  padding: 20px 0;
+  font-size: 20px;
+  color: var(--color-primary);
+}
+.checkout-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding-block: 8px;
+  list-style: decimal inside;
+  color: var(--color-text-secondary);
+}
+.checkout-steps [aria-current] {
+  font-weight: 600;
+  color: var(--color-primary);
+}
+.buyer-checkout {
+  margin-top: 18px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+}
+.checkout-summary .buyer-cart-line {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+.checkout-summary .buyer-cart-line > :first-child {
+  width: 64px;
+  height: 60px;
+}
+.checkout-form input {
+  justify-content: flex-start;
+  min-height: 46px;
+  font-size: 16px;
+}
+.checkout-form fieldset {
+  margin-bottom: 24px;
+}
+.checkout-form .market-primary {
+  margin-top: 16px;
+}
+.checkout-recovery {
+  background: #f5ead5;
+  border-left: 4px solid #9a752e;
+  padding: 18px;
+  margin-bottom: 16px;
+}
+.checkout-recovery .market-notice {
+  background: transparent;
+  padding: 8px 0 0;
+  color: inherit;
+}
+.buyer-confirmation {
+  margin: 32px auto;
+  max-width: 760px;
+}
+.buyer-confirmation > * {
+  margin: 6px 8px 8px 0;
+}
+.buyer-order-overview {
+  margin-block: 18px 26px;
+}
+.order-tracking .order-progress li.step-reached {
+  background: #e5eee1;
+  color: var(--color-primary);
+}
+@media (max-width: 800px) {
+  .catalogue-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    margin-top: 16px;
+  }
+  .filter-toggle {
+    display: inline-flex;
+    min-height: 44px;
+  }
+  #pantry-filters[data-open='false'] {
+    display: none;
+  }
+  #pantry-filters {
+    margin-top: 12px;
+  }
+  .buyer-cart-line .purchase-actions {
+    grid-column: 1/-1;
+  }
+  .buyer-overview,
+  .buyer-checkout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .buyer-welcome {
+    grid-template-columns: 1fr;
+  }
+  .buyer-welcome img {
+    height: 100px;
+    object-position: center 45%;
+  }
+  .buyer-cart-line {
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .buyer-cart-line > .product-placeholder,
+  .buyer-cart-line > .product-photo {
+    width: 66px;
+    height: 60px;
+  }
+  .buyer-order-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .buyer-page-head,
+  .buyer-overview {
+    gap: 10px;
+  }
+  .buyer-cart-description h2 {
+    font-size: 20px;
+  }
+}

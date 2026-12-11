@@ -8,6 +8,7 @@ import { BuyerLayout } from '../../layouts/BuyerLayout'
 import { useAuth } from '../../features/auth/AuthContext'
 import { useResource } from '../../api/useResource'
 import { orderApi } from '../../features/orders/api'
+import { statusLabel } from '../../features/orders/status'
 import { Amount } from '../../features/orders/OrderComponents'
 
 const deliveryFields = [
@@ -25,7 +26,8 @@ export function CheckoutPage() {
   const { refresh } = cart
   const [failure, setFailure] = useState(null)
   const active = useRef(false)
-  const recovering = cart.canRecoverCheckout
+  const [placingOrder, setPlacingOrder] = useState(false)
+  const recovering = cart.canRecoverCheckout && !placingOrder
   const unavailable = cart.data?.items.some(cartItemIssue)
   useLayoutEffect(() => {
     active.current = true
@@ -39,7 +41,8 @@ export function CheckoutPage() {
     event.preventDefault()
     if (
       cart.pending ||
-      (!recovering && (!cart.data?.items.length || unavailable))
+      (!recovering &&
+        (cart.loading || cart.error || !cart.data?.items.length || unavailable))
     )
       return
     const form = new FormData(event.currentTarget)
@@ -62,6 +65,7 @@ export function CheckoutPage() {
       return
     }
     setFailure(null)
+    setPlacingOrder(!recovering)
     try {
       const order = await cart.checkout(delivery, {
         replayOnly: recovering,
@@ -74,82 +78,121 @@ export function CheckoutPage() {
         navigate(`/buyer/checkout/confirmation/${order.id}`, { replace: true })
     } catch (error) {
       if (active.current) setFailure(error)
+    } finally {
+      if (active.current) setPlacingOrder(false)
     }
   }
 
   return (
     <BuyerLayout>
-      <h1>Checkout</h1>
+      <title>Checkout · DryLeaf</title>
+      <header className="buyer-page-head">
+        <h1>Checkout</h1>
+      </header>
+      <ol className="checkout-steps" aria-label="Checkout steps">
+        <li>Review cart</li>
+        <li aria-current="step">Delivery information</li>
+        <li>Test payment</li>
+        <li>Confirmation</li>
+      </ol>
       <Link href="/buyer/cart">Back to cart</Link>
-      <RequestState
-        loading={cart.loading}
-        error={cart.error}
-        retry={cart.refresh}
-      >
-        {cart.data?.items.length > 0 && <CartSummary data={cart.data} />}
-        {cart.data?.items.length === 0 && !recovering && (
-          <Notice>Your cart is empty.</Notice>
+      <div className="buyer-checkout">
+        <section className="buyer-surface checkout-summary">
+          <h2>{recovering ? 'Your current cart' : 'Order summary'}</h2>
+          <RequestState
+            loading={cart.loading}
+            error={cart.error}
+            retry={cart.refresh}
+          >
+            {cart.data?.items.length > 0 && <CartSummary data={cart.data} />}
+            {cart.data?.items.length === 0 && !recovering && (
+              <Notice>
+                Your cart is empty.{' '}
+                <Link className="buyer-link" href="/products">
+                  Continue shopping
+                </Link>
+              </Notice>
+            )}
+          </RequestState>
+        </section>
+        {cart.data?.items.length || recovering ? (
+          <div>
+            {recovering && (
+              <section
+                className="checkout-recovery"
+                aria-label="Previous checkout"
+              >
+                <h2>Recover previous checkout</h2>
+                <Notice>
+                  Enter the original delivery information to recover your
+                  previous order. Your current cart will stay as it is.
+                </Notice>
+              </section>
+            )}
+            {!recovering && unavailable ? (
+              <Notice error>
+                Update or remove unavailable items in your cart.
+              </Notice>
+            ) : (
+              <form className="buyer-surface checkout-form" onSubmit={submit}>
+                <h2>
+                  {recovering
+                    ? 'Original delivery information'
+                    : 'Delivery information'}
+                </h2>
+                <fieldset className="grid gap-3" disabled={cart.pending}>
+                  <legend className="sr-only">Delivery address</legend>
+                  {deliveryFields.map(
+                    ([field, label, maxLength, autoComplete]) => {
+                      const error = failure?.fields?.[field]
+                      return (
+                        <div key={field}>
+                          <label className="grid gap-1">
+                            {label}
+                            <input
+                              className="market-outline w-full text-left"
+                              name={field}
+                              type={field === 'phone' ? 'tel' : 'text'}
+                              autoComplete={autoComplete}
+                              maxLength={maxLength}
+                              required={field !== 'address_line_2'}
+                              aria-invalid={Boolean(error)}
+                              aria-describedby={
+                                error ? `${field}-error` : undefined
+                              }
+                            />
+                          </label>
+                          {error && (
+                            <small id={`${field}-error`}>{error}</small>
+                          )}
+                        </div>
+                      )
+                    },
+                  )}
+                </fieldset>
+                <h2>Payment</h2>
+                <p>Test payment is simulated. No money will be charged.</p>
+                {failure && <Notice error>{failure.message}</Notice>}
+                <button
+                  className="market-primary"
+                  disabled={
+                    cart.pending ||
+                    (!recovering && (cart.loading || Boolean(cart.error)))
+                  }
+                >
+                  {cart.pending
+                    ? 'Checking order…'
+                    : recovering
+                      ? 'Recover order'
+                      : 'Confirm order'}
+                </button>
+              </form>
+            )}
+          </div>
+        ) : (
+          failure && <Notice error>{failure.message}</Notice>
         )}
-      </RequestState>
-      {cart.data?.items.length || recovering ? (
-        <>
-          {recovering && (
-            <Notice>
-              Enter the original delivery information to recover your previous
-              order. Your current cart will stay as it is.
-            </Notice>
-          )}
-          {!recovering && unavailable ? (
-            <Notice error>
-              Update or remove unavailable items in your cart.
-            </Notice>
-          ) : (
-            <form className="market-panel max-w-xl" onSubmit={submit}>
-              <h2>Delivery information</h2>
-              <fieldset className="grid gap-3" disabled={cart.pending}>
-                <legend className="sr-only">Delivery address</legend>
-                {deliveryFields.map(
-                  ([field, label, maxLength, autoComplete]) => {
-                    const error = failure?.fields?.[field]
-                    return (
-                      <div key={field}>
-                        <label className="grid gap-1">
-                          {label}
-                          <input
-                            className="market-outline w-full text-left"
-                            name={field}
-                            type={field === 'phone' ? 'tel' : 'text'}
-                            autoComplete={autoComplete}
-                            maxLength={maxLength}
-                            required={field !== 'address_line_2'}
-                            aria-invalid={Boolean(error)}
-                            aria-describedby={
-                              error ? `${field}-error` : undefined
-                            }
-                          />
-                        </label>
-                        {error && <small id={`${field}-error`}>{error}</small>}
-                      </div>
-                    )
-                  },
-                )}
-              </fieldset>
-              <h2>Payment</h2>
-              <p>Test payment is simulated. No money will be charged.</p>
-              {failure && <Notice error>{failure.message}</Notice>}
-              <button className="market-primary" disabled={cart.pending}>
-                {cart.pending
-                  ? 'Checking order…'
-                  : recovering
-                    ? 'Recover order'
-                    : 'Confirm order'}
-              </button>
-            </form>
-          )}
-        </>
-      ) : (
-        failure && <Notice error>{failure.message}</Notice>
-      )}
+      </div>
     </BuyerLayout>
   )
 }
@@ -169,32 +212,49 @@ export function CheckoutConfirmationPage({ orderId }) {
   const order = cached || (!resource.loading && resource.data)
   return (
     <BuyerLayout>
-      <h1>{order ? `Order #${order.id} created` : 'Order confirmation'}</h1>
-      <RequestState
-        loading={!cached && resource.loading}
-        error={resource.error}
-        retry={resource.retry}
-      >
-        {order && (
-          <>
-            <Notice>
-              Order total{' '}
-              {order.currency ? (
-                <Amount value={order.total_price} currency={order.currency} />
-              ) : (
-                order.total_price
+      <title>Order confirmation · DryLeaf</title>
+      <section className="buyer-confirmation buyer-surface">
+        <h1>{order ? `Order #${order.id} created` : 'Order confirmation'}</h1>
+        <RequestState
+          loading={!cached && resource.loading}
+          error={resource.error}
+          retry={resource.retry}
+        >
+          {order && (
+            <>
+              <Notice>
+                Order total{' '}
+                {order.currency ? (
+                  <Amount value={order.total_price} currency={order.currency} />
+                ) : (
+                  order.total_price
+                )}
+                . Test payment status {order.payment_status}.
+              </Notice>
+              {order.status && (
+                <p>
+                  Order status{' '}
+                  <strong className="buyer-status">
+                    {statusLabel(order.status)}
+                  </strong>
+                </p>
               )}
-              . Test payment status {order.payment_status}.
-            </Notice>
-            <Link className="market-outline" href={`/buyer/orders/${order.id}`}>
-              View order details
-            </Link>
-          </>
-        )}
-      </RequestState>
-      <Link className="market-outline" href="/products">
-        Continue shopping
-      </Link>
+              <Link
+                className="market-primary"
+                href={`/buyer/orders/${order.id}`}
+              >
+                View order details
+              </Link>
+            </>
+          )}
+        </RequestState>
+        <Link className="market-outline" href="/buyer/orders">
+          Go to My orders
+        </Link>
+        <Link className="market-outline" href="/products">
+          Continue shopping
+        </Link>
+      </section>
     </BuyerLayout>
   )
 }

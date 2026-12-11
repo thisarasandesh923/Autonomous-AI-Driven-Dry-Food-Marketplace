@@ -2,6 +2,36 @@ import { useState } from 'react'
 import { demoEnabled } from '../../../config/dataMode'
 export function ProductInformation({ product }) {
   const [tab, setTab] = useState('Product facts')
+  if (!demoEnabled) {
+    const facts = Object.entries({
+      'Pack size': product.pack_size,
+      Origin: product.origin,
+      Ingredients: product.ingredients,
+      Allergens: product.allergens,
+      Packaging: product.packaging,
+      'Shelf life': product.shelf_life,
+      Storage: product.storage_instructions,
+    }).filter(([, value]) => value)
+    return (
+      <section aria-label="Product information" className="product-information">
+        <h2>Product information</h2>
+        <dl className="product-facts">
+          {facts.map(([name, value]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {!product.allergens && (
+          <p>
+            Allergen information has not been supplied. Check the pack label
+            before use.
+          </p>
+        )}
+      </section>
+    )
+  }
   const tabs = ['Product facts', 'Shipping & returns', 'Seller']
   return (
     <section className="product-information" aria-label="Product information">
@@ -52,16 +82,7 @@ export function ProductInformation({ product }) {
               {Object.entries({
                 Ingredients: product.ingredients || 'Not provided',
                 Origin: product.origin || 'Not provided',
-                ...(demoEnabled
-                  ? product.facts
-                  : {
-                      Category: product.category,
-                      'Pack size': product.pack_size,
-                      Allergens: product.allergens,
-                      Packaging: product.packaging,
-                      'Shelf life': product.shelf_life,
-                      Storage: product.storage_instructions,
-                    }),
+                ...product.facts,
               }).map(([label, value]) => (
                 <div key={label}>
                   <dt>{label}</dt>

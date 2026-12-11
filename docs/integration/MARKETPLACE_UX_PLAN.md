@@ -72,3 +72,56 @@ Screenshots are local Playwright output under `frontend/test-results/stage04b/`.
 ## Follow-up after approval
 
 Stage 04C should follow one buyer purchase from overview through filtered discovery, pack selection, cart, checkout, confirmation and order tracking. Coordinate cart and checkout changes with Member 03 and tracking with Member 04. Verify stock changes, lost-response recovery, duplicate submission protection and fulfillment visibility with the guarded PostgreSQL workflow.
+
+## Stage 04C buyer shopping journey
+
+The accepted Stage 04B file manifest matched the working tree. The branch passed the diff check, and the 31 reviewed files became local checkpoint `ab8a19e86efede30f1d9773a134465f40503d27c`. The changes below are the subsequent Stage 04C working tree.
+
+| Screen | Buyer experience and data source |
+| --- | --- |
+| Overview | The authenticated buyer sees their name, a shopping action, cart lines, pack count and server total. The recent orders panel requests three orders and reads the full count from the paginated response. Newest listings come from the authenticated product catalogue. Cart, orders and discovery have independent loading, empty and retry states. |
+| Catalogue and product | Small screens start with a closed filter panel. Applied filters can be removed individually. Seller discovery links retain the supported seller filter. Cards show pack price, stock and a View product action. Product details group available facts, explain missing allergen information and link back to the selected catalogue after a successful cart addition. Missing and unreadable images have a labeled fallback. |
+| Cart | Buyers see the saved quantity, pack size, unit price, line subtotal and server total. Editing another line survives a refresh. The editor retains the last confirmed rows within the existing buyer session, and checkout eligibility uses the refreshed data. |
+| Checkout and receipt | Cart review, delivery, test payment and confirmation are explicit. Recovery distinguishes the original delivery from the current cart. A successful receipt uses the persisted order ID, total, currency, aggregate status and payment status. It links to details, history and shopping. |
+| History and tracking | The order summary identifies the original total, date, test payment and aggregate status. Each seller fulfillment has its own items, quantities, subtotal and progression or cancellation. Delivered and cancelled fulfillments can coexist in the same order. |
+
+### Integration and owner review
+
+The UI uses the existing JWT identity and authenticated product, cart, checkout and buyer order endpoints. The order list helper now accepts the API's optional `page_size`. The browser sends the existing idempotency key and replay-only header during recovery. Amounts on order pages use the persisted currency. Listing and cart prices use the existing optional currency setting. There are no new backend routes, migrations, dependencies or required environment variables.
+
+- **Member 03 review requested.** Check cart draft retention across a second line update, stale cart handling at checkout, the separate recovery form and the replay-only path after a later cart addition. Review the cart provider, summary, purchase feedback and checkout pages.
+- **Member 04 review requested.** Check the three-order dashboard query, receipt lookup after reload, aggregate status, cancelled fulfillment presentation and per-seller progress. Review the buyer order components and the multi-seller browser scenario.
+- **Integration lead.** Run the existing guarded PostgreSQL pytest and browser modes on the pinned integration target before signing off on concurrency, inventory and checkout persistence. Owner approvals are pending. Stage 04D requires separate approval.
+
+### Reproduction and evidence
+
+1. From `backend`, set `PYTHON_DOTENV_DISABLED=1` and start `.venv/Scripts/python.exe -B -m uvicorn tests.live_api:app --host 127.0.0.1 --port 8000`. This repository harness creates a disposable SQLite database and guards access to the application database.
+2. From `frontend`, set `VITE_DATA_MODE=api`, `VITE_API_URL=http://127.0.0.1:8000`, `DRYLEAF_LIVE_API=http://127.0.0.1:8000` and `PLAYWRIGHT_CHANNEL=chrome`. Run `npm run test:e2e -- e2e/buyer-journey.spec.js --trace=off --output=test-results/stage04c`. The scenario creates its own buyer, sellers and listings. It deliberately discards one successful HTTP response and serves one unreadable test image.
+3. Open the [buyer screenshots directory](../../frontend/test-results/stage04c/buyer-journey-buyer-shops--ff98d-rder-and-tracks-two-sellers-chromium). It contains 27 PNGs, each named for the screen and viewport width. The nine screens are dashboard, catalogue, product details, cart, checkout, checkout recovery, confirmation, order history and tracking. Each was rendered at 390, 768 and 1440 px. The screenshots remain local and Git-ignored.
+4. For the standalone demonstration, stop the API-mode frontend, set `VITE_DATA_MODE=demo` and run `npm run test:e2e -- e2e/frontend-demo.spec.js --output=test-results/stage04c-demo`.
+
+The live browser test observed four purchased packs across two sellers for USD 40.00. After a lost response, the buyer added a pack to the new cart, reloaded and recovered the same order using its original key. The dashboard then showed one order and one pack still in the cart. Seller updates produced a delivered fulfillment and a cancelled fulfillment, and the buyer saw the aggregate status Partially cancelled. This run exercises actual FastAPI endpoints on SQLite. PostgreSQL lock behavior and persistence on the guarded target still require its dedicated run.
+
+| Verification | Result |
+| --- | --- |
+| Full Vitest run | 103 passed across 14 files. Includes the distinction between order page length and the server's total count. |
+| API-mode Chrome run | 30 passed across the buyer journey, marketplace, cart, role authentication, seller, storefront, login and registration suites. The mobile cart isolation test intercepts HTTP. The new multi-seller journey uses the actual API. |
+| Standalone demo Chrome run | 6 scenarios passed. |
+| Buyer rendering | All nine screens fit all three requested widths. Desktop automated accessibility checks passed on each. The mobile filter supported keyboard activation and focus return. The new journey recorded zero uncaught browser exceptions. |
+| Full backend pytest with guarded PostgreSQL tests disabled | 116 passed, 22 skipped. One Starlette TestClient deprecation warning. The machine lacks the pinned integration cluster. |
+| ESLint, production build and Git whitespace check | Passed. Vite built 92 modules. |
+
+### Stage 04C file manifest
+
+| Directory | Files |
+| --- | --- |
+| `frontend/src/pages/` | `DashboardPage.jsx` |
+| `frontend/src/pages/buyer/` | `CataloguePage.jsx`, `ProductDetailsPage.jsx`, `CartPage.jsx`, `CheckoutPage.jsx` |
+| `frontend/src/features/catalogue/components/` | `CatalogueFilters.jsx`, `ProductCard.jsx`, `ProductGallery.jsx`, `ProductInformation.jsx`, `ProductPurchasePanel.jsx` |
+| `frontend/src/features/cart/` | `AddToCart.jsx`, `CartProvider.jsx`, `CartSummary.jsx`, `cart.test.jsx` |
+| `frontend/src/features/orders/` | `api.js`, `OrdersPage.jsx`, `OrderDetailsPage.jsx` |
+| `frontend/src/styles/` | `marketplace.css` |
+| `frontend/src/app/` | `App.test.jsx` |
+| `frontend/src/pages/seller/` | `SellerProductsPage.test.jsx` (buyer-role guard fixture now supplies the buyer dashboard contracts) |
+| `frontend/e2e/` | `auth-integration.spec.js`, `buyer-journey.spec.js` (new), `marketplace.spec.js`, `orders-integration.spec.js` |
+| `docs/integration/` | `MARKETPLACE_UX_PLAN.md` |

@@ -115,7 +115,9 @@ test('buyer recovers a checkout after a lost response and tracks seller fulfillm
       buyerPage.locator(`a[href="/products/${productId}"]`).first(),
     ).toBeVisible()
     await buyerPage.getByRole('button', { name: 'Menu', exact: true }).click()
-    await buyerPage.getByRole('link', { name: 'My orders' }).click()
+    await buyerPage
+      .getByRole('link', { name: 'My orders', exact: true })
+      .click()
     await expect(buyerPage.getByText('No orders to show.')).toBeVisible()
     await buyerPage.goto(`/products/${productId}`)
     await buyerPage
@@ -164,7 +166,7 @@ test('buyer recovers a checkout after a lost response and tracks seller fulfillm
       .click()
     await buyerPage.getByRole('link', { name: 'View cart' }).click()
     await expect(
-      buyerPage.getByText(/Total \(1 packs\).*7\.45 USD/),
+      buyerPage.getByText(/Total \(1 pack\).*7\.45 USD/),
     ).toBeVisible()
     await buyerPage.getByRole('link', { name: 'Recover checkout' }).click()
     await expect(
@@ -413,7 +415,7 @@ test('buyer explicitly places a new order after replay finds no committed order'
   await expect(page.getByText(/Order total USD\s*22\.35/)).toBeVisible()
   if (await page.getByRole('button', { name: 'Menu', exact: true }).isVisible())
     await page.getByRole('button', { name: 'Menu', exact: true }).click()
-  await page.getByRole('link', { name: 'My orders' }).click()
+  await page.getByRole('link', { name: 'My orders', exact: true }).click()
   await expect(page.getByText(/USD\s*22\.35/)).toBeVisible()
   const persisted = execFileSync(
     python,

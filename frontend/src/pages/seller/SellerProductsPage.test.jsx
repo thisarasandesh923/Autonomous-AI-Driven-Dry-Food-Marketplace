@@ -69,8 +69,15 @@ beforeEach(() => {
       }
       requests.push(entry)
       if (path === '/auth/me') return response(user)
-      if (path === '/buyer/dashboard')
-        return response({ message: 'Buyer dashboard', user })
+      if (path === '/buyer/cart')
+        return response({
+          items: [],
+          total_items: 0,
+          total_quantity: 0,
+          total_price: '0.00',
+        })
+      if (path === '/buyer/orders' || path === '/products')
+        return response({ items: [], total: 0, page: 1, page_size: 3 })
       return handleProducts(entry)
     }),
   )

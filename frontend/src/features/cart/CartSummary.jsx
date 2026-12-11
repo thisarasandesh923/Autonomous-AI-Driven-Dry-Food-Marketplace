@@ -1,4 +1,5 @@
-import { livePrice } from '../catalogue/apiService'
+import { ProductImage } from '../catalogue/components/ProductCard'
+import { liveCurrency, livePrice } from '../catalogue/apiService'
 import { useState } from 'react'
 import { Link } from '../../components/Link'
 import { Notice } from '../../components/marketplace/States'
@@ -6,26 +7,26 @@ import { cartItemIssue, useCart } from './CartContext'
 
 export function CartSummary({ data, editable = false }) {
   return (
-    <section aria-label="Cart summary">
+    <section className="buyer-cart-summary" aria-label="Cart summary">
       {data.items.map((item) => (
-        <CartLine
-          key={`${item.id}:${item.quantity}`}
-          item={item}
-          editable={editable}
-        />
+        <CartLine key={item.id} item={item} editable={editable} />
       ))}
-      <p>
+      <p className="buyer-cart-total">
         <strong>
-          Total ({data.total_quantity} packs) · {livePrice(data.total_price)}
+          Total ({data.total_quantity}{' '}
+          {data.total_quantity === 1 ? 'pack' : 'packs'}) ·{' '}
+          {livePrice(data.total_price)}
         </strong>
       </p>
+      {!liveCurrency && <small>Listing currency unconfirmed.</small>}
     </section>
   )
 }
 
 function CartLine({ item, editable }) {
   const cart = useCart()
-  const [quantity, setQuantity] = useState(item.quantity)
+  const [draft, setDraft] = useState(null)
+  const quantity = draft ?? item.quantity
   const [error, setError] = useState('')
   const { product } = item
   const issue = cartItemIssue(item)
@@ -40,30 +41,35 @@ function CartLine({ item, editable }) {
   }
 
   return (
-    <article className="market-panel mb-4">
-      {product.image_url ? (
-        <img src={product.image_url} alt="" width="72" height="72" />
-      ) : (
-        <span className="market-muted">Image unavailable</span>
-      )}
-      <h2>
-        <Link href={`/products/${product.id}`}>{product.name}</Link>
-      </h2>
-      <p>
-        {product.pack_size} · {livePrice(item.unit_price)} per pack
-      </p>
-      <p>
-        {item.quantity} × {livePrice(item.unit_price)} · Subtotal{' '}
-        {livePrice(item.subtotal)}
-      </p>
+    <article className="buyer-cart-line">
+      <ProductImage image={{ url: product.image_url }} name={product.name} />
+      <div className="buyer-cart-description">
+        <h2>
+          {product.is_active ? (
+            <Link href={`/products/${product.id}`}>{product.name}</Link>
+          ) : (
+            product.name
+          )}
+        </h2>
+        <p>
+          {product.pack_size} · {livePrice(item.unit_price)} per pack
+        </p>
+        <p>
+          {item.quantity} × {livePrice(item.unit_price)} · Subtotal{' '}
+          {livePrice(item.subtotal)}
+        </p>
+      </div>
       {issue && <Notice error>{issue}</Notice>}
       {editable && (
         <>
           <form
             className="purchase-actions flex-wrap"
-            onSubmit={(event) => {
+            onSubmit={async (event) => {
               event.preventDefault()
-              void change(() => cart.update(item.id, Number(quantity)))
+              await change(async () => {
+                await cart.update(item.id, Number(quantity))
+                setDraft(null)
+              })
             }}
           >
             <label>
@@ -79,7 +85,7 @@ function CartLine({ item, editable }) {
                 disabled={
                   !product.is_active || !product.stock_quantity || cart.pending
                 }
-                onChange={(event) => setQuantity(event.target.value)}
+                onChange={(event) => setDraft(event.target.value)}
               />
             </label>
             <button

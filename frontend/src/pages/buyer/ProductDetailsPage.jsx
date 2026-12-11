@@ -4,10 +4,7 @@ import { demoEnabled } from '../../config/dataMode'
 import { BuyerLayout } from '../../layouts/BuyerLayout'
 import { Link } from '../../components/Link'
 import { navigate, catalogueOrigin } from '../../app/navigation'
-import {
-  RequestState,
-  UnavailableButton,
-} from '../../components/marketplace/States'
+import { RequestState } from '../../components/marketplace/States'
 import { catalogueApi } from '../../features/catalogue/api'
 import { useResource } from '../../api/useResource'
 import { ProductCard } from '../../features/catalogue/components/ProductCard'
@@ -31,7 +28,7 @@ export function ProductDetailsPage({ id, onAddToCart, cartPending }) {
         {product ? `${product.name} · DryLeaf` : 'Product · DryLeaf'}
       </title>
       <nav className="market-breadcrumb" aria-label="Breadcrumb">
-        <Link href="/products">Home</Link> /{' '}
+        <Link href="/">Home</Link> /{' '}
         <button
           onClick={() =>
             navigate(origin.url, { state: { scroll: origin.scroll } })
@@ -80,18 +77,7 @@ export function ProductDetailsPage({ id, onAddToCart, cartPending }) {
                     >
                       Browse seller’s products →
                     </Link>
-                    <UnavailableButton className="market-outline">
-                      Contact seller
-                    </UnavailableButton>
                   </div>
-                </div>
-                <div className="companion">
-                  <h3>✧ Ask the pantry · AI guidance</h3>
-                  <p>Product comparison guidance is not available yet.</p>
-                  <small>
-                    Seller-provided product facts remain separate from AI
-                    explanations.
-                  </small>
                 </div>
               </aside>
             </div>

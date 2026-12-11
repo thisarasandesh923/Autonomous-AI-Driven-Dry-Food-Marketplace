@@ -1,6 +1,5 @@
-﻿import { Link } from '../../../components/Link'
+import { Link } from '../../../components/Link'
 import { Icon } from '../../../components/marketplace/Icon'
-import { UnavailableButton } from '../../../components/marketplace/States'
 import { catalogueOrigin } from '../../../app/navigation'
 import { money } from '../api'
 import { livePrice } from '../apiService'
@@ -23,7 +22,7 @@ export function ProductImage({ image, name, className = '' }) {
       aria-label={`${name} — photograph not available`}
     >
       <Icon name="leaf" size={40} />
-      <span>Product photograph coming soon</span>
+      <span>Photo unavailable</span>
     </div>
   )
 }
@@ -45,16 +44,10 @@ export function ProductCard({ product }) {
         {demoEnabled && product.destinations.includes('GB') && (
           <span className="market-badge green">UK eligible</span>
         )}
-        <UnavailableButton
-          className="wishlist"
-          label={`Save ${product.name} — wishlist is not available yet`}
-        >
-          <Icon name="heart" size={16} />
-        </UnavailableButton>
       </div>
       <p className="product-byline">
-        {demoEnabled ? product.origin : product.category} ·{' '}
-        {product.seller?.name || `Seller #${product.seller_id}`}
+        {demoEnabled ? product.origin : product.category}
+        {product.seller?.name && ` · ${product.seller.name}`}
       </p>
       <h3>
         <Link
@@ -81,12 +74,12 @@ export function ProductCard({ product }) {
           )}
         </p>
         <Link
-          className="product-plus"
+          className="product-view"
           href={`/products/${product.id}`}
           state={() => ({ catalogue: catalogueOrigin() })}
-          aria-label={`Choose ${product.name}`}
+          aria-label={`View product: ${product.name}`}
         >
-          +
+          View product
         </Link>
       </div>
       <p className="product-stock">

@@ -9,22 +9,21 @@ export function ProductGallery({ product }) {
   return (
     <div className="detail-gallery">
       <ProductImage image={images[activeIndex]} name={product.name} />
-      <div className="gallery-thumbnails">
-        {images.map((image, index) => (
-          <button
-            key={image?.url || index}
-            className={activeIndex === index ? 'selected' : ''}
-            onClick={() => setSelected(index)}
-            aria-label={`View product image ${index + 1}`}
-            aria-pressed={activeIndex === index}
-          >
-            <ProductImage image={image} name={product.name} />
-          </button>
-        ))}
-        <small>
-          Seller pack details are listed below. Photographs may be unavailable.
-        </small>
-      </div>
+      {images.length > 1 && (
+        <div className="gallery-thumbnails">
+          {images.map((image, index) => (
+            <button
+              key={image?.url || index}
+              className={activeIndex === index ? 'selected' : ''}
+              onClick={() => setSelected(index)}
+              aria-label={`View product image ${index + 1}`}
+              aria-pressed={activeIndex === index}
+            >
+              <ProductImage image={image} name={product.name} />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
