@@ -1,12 +1,84 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
+import { buyerDestination } from './navigation'
 
 const account = (role) => ({
   id: 1,
   name: 'Kamal Perera',
   email: 'kamal@example.com',
   role,
+})
+
+describe('public onboarding', () => {
+  it('opens the storefront without requesting protected data', () => {
+    window.history.replaceState(null, '', '/')
+    render(<App />)
+    expect(
+      screen.getByRole('link', { name: /Explore products/ }),
+    ).toHaveAttribute('href', '/products')
+    expect(calls).toHaveLength(0)
+  })
+  it.each(['buyer', 'seller'])(
+    'preselects the %s registration entry',
+    (role) => {
+      window.history.replaceState(null, '', '/register?role=' + role)
+      render(<App />)
+      expect(screen.getByLabelText('Account role')).toHaveValue(role)
+    },
+  )
+  it.each([
+    'https://example.org/products',
+    '//example.org',
+    '/seller/orders',
+    '/products/../seller',
+    '/%2fexample.org',
+    '/products\\example.org',
+  ])('rejects destination %s', (value) => {
+    expect(buyerDestination(value)).toBeNull()
+  })
+  it('keeps a catalogue filter and product detail destination', () => {
+    expect(buyerDestination('/products?category=Spices')).toBe(
+      '/products?category=Spices',
+    )
+    expect(buyerDestination('/products/42')).toBe('/products/42')
+  })
+  it.each([
+    ['buyer', 'https://example.org/private', '/buyer/dashboard'],
+    ['seller', '/products/42', '/seller/dashboard'],
+  ])(
+    'routes the authenticated %s using the server role',
+    async (role, next, expected) => {
+      window.history.replaceState(
+        null,
+        '',
+        '/login?' + new URLSearchParams({ next }),
+      )
+      render(<App />)
+      fireEvent.change(screen.getByLabelText('Email address'), {
+        target: { value: role + '@example.com' },
+      })
+      fireEvent.change(screen.getByLabelText('Password'), {
+        target: { value: 'TestPassword123!' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+      await waitFor(() => expect(window.location.pathname).toBe(expected))
+    },
+  )
+  it.each(['guest', 'buyer', 'seller'])(
+    'offers the %s a usable recovery link',
+    async (role) => {
+      if (role !== 'guest')
+        sessionStorage.setItem('dryleaf.access_token', role + '-token')
+      window.history.replaceState(null, '', '/unknown-page')
+      render(<App />)
+      const link = await screen.findByRole('link', { name: /Back to / })
+      expect(link).toHaveAttribute(
+        'href',
+        role === 'guest' ? '/' : '/' + role + '/dashboard',
+      )
+    },
+  )
 })
 let calls
 let failDashboard

@@ -5,9 +5,9 @@ import { validateRegistration } from './validation'
  * @param {((details: {fullName: string, email: string, password: string, role: string}) => Promise<void>)} [onRegister]
  * The application adapter maps fullName to the API's name field.
  */
-export function useRegisterForm(onRegister) {
+export function useRegisterForm(onRegister, initialRole = 'buyer') {
   return useAuthForm({
-    initialValues: { fullName: '', email: '', password: '', role: 'buyer' },
+    initialValues: { fullName: '', email: '', password: '', role: initialRole },
     validate: validateRegistration,
     onSubmit: onRegister
       ? ({ fullName, email, password, role }) =>

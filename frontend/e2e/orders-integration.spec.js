@@ -114,7 +114,8 @@ test('buyer recovers a checkout after a lost response and tracks seller fulfillm
     await expect(
       buyerPage.locator(`a[href="/products/${productId}"]`).first(),
     ).toBeVisible()
-    await buyerPage.getByRole('link', { name: 'My Orders' }).click()
+    await buyerPage.getByRole('button', { name: 'Menu', exact: true }).click()
+    await buyerPage.getByRole('link', { name: 'My orders' }).click()
     await expect(buyerPage.getByText('No orders to show.')).toBeVisible()
     await buyerPage.goto(`/products/${productId}`)
     await buyerPage
@@ -271,7 +272,7 @@ test('buyer recovers a checkout after a lost response and tracks seller fulfillm
     await signIn(sellerPage, seller)
     await sellerPage
       .getByRole('navigation', { name: 'Seller workspace' })
-      .getByRole('link', { name: 'Manage fulfillments', exact: true })
+      .getByRole('link', { name: 'Fulfillments', exact: true })
       .click()
     await sellerPage.getByRole('link', { name: 'View details' }).click()
     await sellerPage.getByRole('button', { name: 'Confirm order' }).click()
@@ -410,7 +411,9 @@ test('buyer explicitly places a new order after replay finds no committed order'
     page.getByRole('heading', { name: `Order #${order.id} created` }),
   ).toBeVisible()
   await expect(page.getByText(/Order total USD\s*22\.35/)).toBeVisible()
-  await page.getByRole('link', { name: 'My Orders' }).click()
+  if (await page.getByRole('button', { name: 'Menu', exact: true }).isVisible())
+    await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  await page.getByRole('link', { name: 'My orders' }).click()
   await expect(page.getByText(/USD\s*22\.35/)).toBeVisible()
   const persisted = execFileSync(
     python,
@@ -438,21 +441,26 @@ test('buyer explicitly places a new order after replay finds no committed order'
   await page.setViewportSize({ width: 390, height: 844 })
   const workspace = page.getByRole('navigation', { name: 'Seller workspace' })
   const fulfillmentLink = workspace.getByRole('link', {
-    name: 'Manage fulfillments',
+    name: 'Fulfillments',
     exact: true,
   })
   await expect(page.getByRole('heading', { name: 'Inventory' })).toBeVisible()
   await expect(
     page.getByRole('link', { name: 'Order summary', exact: true }),
   ).toHaveAttribute('href', '#orders')
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await expect(fulfillmentLink).toHaveAttribute('href', '/seller/orders')
   await workspace.getByRole('link', { name: 'Add Product' }).focus()
   await page.keyboard.press('Tab')
   await expect(fulfillmentLink).toBeFocused()
   await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await expect(fulfillmentLink).toHaveAttribute('aria-current', 'page')
+  await page.keyboard.press('Escape')
   await page.getByRole('link', { name: 'View details' }).click()
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await expect(fulfillmentLink).toHaveAttribute('aria-current', 'location')
+  await page.keyboard.press('Escape')
   await expect(page.getByText(/USD\s*7\.45/)).toBeVisible()
   await expect(page.getByText(/USD\s*22\.35/).first()).toBeVisible()
   await page.getByRole('button', { name: 'Confirm order' }).click()

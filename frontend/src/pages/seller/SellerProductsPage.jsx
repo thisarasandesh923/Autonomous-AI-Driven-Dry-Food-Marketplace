@@ -82,7 +82,7 @@ export function SellerProductsPage() {
 
   return (
     <SellerLayout user={user}>
-      <title>My Products · Ceylon Pantry</title>
+      <title>My Products · DryLeaf</title>
       <header className="seller-title seller-product-heading">
         <div>
           <h1>My Products</h1>

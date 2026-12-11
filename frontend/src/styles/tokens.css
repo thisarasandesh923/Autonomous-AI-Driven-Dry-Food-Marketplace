@@ -1,22 +1,23 @@
 /* Semantic Tailwind theme: colors and type are shared by every component. */
 @theme {
   --color-*: initial;
-  --color-primary: #a0522d;
-  --color-primary-hover: #874323;
-  --color-secondary: #c9932e;
-  --color-background: #faf7f0;
-  --color-surface: #fefcf8;
-  --color-text-primary: #2b211b;
-  --color-text-secondary: #71645c;
-  --color-border: #e4ddd3;
+  --color-primary: #164734;
+  --color-primary-hover: #103727;
+  --color-secondary: #d6a253;
+  --color-background: #f7f5ee;
+  --color-surface: #ffffff;
+  --color-text-primary: #203329;
+  --color-text-secondary: #53625a;
+  --color-sage: #84a98c;
+  --color-border: #d4dbd2;
   --color-on-primary: var(--color-surface);
   --color-focus: var(--color-text-primary);
   --color-error: #a52a21;
   --color-error-surface: #fff0ed;
-  --color-notice-surface: #f0e6d7;
-  --color-disabled-surface: #e9e1d6;
+  --color-notice-surface: #e7ede4;
+  --color-disabled-surface: #e3e8e1;
 
-  /* Accessible small-text variant of Figma's gold on terracotta (2.06:1). */
+  /* Light gold for small text on forest green. */
   --color-secondary-on-primary: #ffe6b8;
 
   --font-body: 'Inter', sans-serif;

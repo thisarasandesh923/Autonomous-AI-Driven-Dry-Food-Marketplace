@@ -1,11 +1,9 @@
-export function BrandLogo() {
+import { Icon } from './marketplace/Icon'
+export function BrandLogo({ href = '/' }) {
   return (
-    <a
-      className="font-display text-brand font-normal leading-heading text-primary no-underline"
-      href="/"
-      aria-label="Ceylon Pantry home"
-    >
-      Ceylon Pantry
+    <a className="dryleaf-brand" href={href} aria-label="DryLeaf home">
+      <Icon name="leaf" size={30} />
+      DryLeaf
     </a>
   )
 }

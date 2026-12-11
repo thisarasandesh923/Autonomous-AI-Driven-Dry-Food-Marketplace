@@ -5,7 +5,7 @@ import { Input } from '../../components/ui/Input'
 import { PasswordInput } from '../../components/ui/PasswordInput'
 import { useRegisterForm } from './useRegisterForm'
 
-export function RegisterForm({ onRegister }) {
+export function RegisterForm({ onRegister, initialRole }) {
   const {
     id,
     values,
@@ -15,7 +15,7 @@ export function RegisterForm({ onRegister }) {
     formRef,
     updateField,
     submit,
-  } = useRegisterForm(onRegister)
+  } = useRegisterForm(onRegister, initialRole)
   const nameId = `${id}-full-name`
   const emailId = `${id}-email`
   const passwordId = `${id}-password`
@@ -29,6 +29,29 @@ export function RegisterForm({ onRegister }) {
       aria-label="Create an account"
     >
       <div className="flex flex-col gap-(--form-field-gap)">
+        <FormField id={`${id}-role`} label="Account role" error={errors.role}>
+          <select
+            id={`${id}-role`}
+            name="role"
+            value={values.role}
+            onChange={(event) => updateField('role', event.target.value)}
+            disabled={isSubmitting}
+            required
+            aria-invalid={Boolean(errors.role)}
+            aria-describedby={
+              errors.role ? `${id}-role-error` : `${id}-role-hint`
+            }
+            className="h-(--control-height) w-full rounded-control border border-border bg-surface px-4 text-body text-text-primary"
+          >
+            <option value="buyer">Buyer</option>
+            <option value="seller">Seller</option>
+          </select>
+        </FormField>
+        <p id={`${id}-role-hint`} className="dl-role-hint">
+          {values.role === 'seller'
+            ? 'List products, manage availability, receive orders and manage fulfillment in Seller Center.'
+            : 'Browse products, add packs to your cart, place orders and track your purchases.'}
+        </p>
         <FormField id={nameId} label="Full name" error={errors.fullName}>
           <Input
             id={nameId}
@@ -76,22 +99,6 @@ export function RegisterForm({ onRegister }) {
               errors.password ? `${passwordId}-error` : undefined
             }
           />
-        </FormField>
-        <FormField id={`${id}-role`} label="Account role" error={errors.role}>
-          <select
-            id={`${id}-role`}
-            name="role"
-            value={values.role}
-            onChange={(event) => updateField('role', event.target.value)}
-            disabled={isSubmitting}
-            required
-            aria-invalid={Boolean(errors.role)}
-            aria-describedby={errors.role ? `${id}-role-error` : undefined}
-            className="h-(--control-height) w-full rounded-control border border-border bg-surface px-4 text-body text-text-primary"
-          >
-            <option value="buyer">Buyer</option>
-            <option value="seller">Seller</option>
-          </select>
         </FormField>
       </div>
       <Button

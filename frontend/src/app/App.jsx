@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { LoginPage } from '../pages/LoginPage'
+import { HomePage } from '../pages/HomePage'
 import { RegisterPage } from '../pages/RegisterPage'
 import { DashboardPage } from '../pages/DashboardPage'
 import { CartProvider } from '../features/cart/CartProvider'
@@ -27,7 +28,7 @@ import { AuthProvider } from '../features/auth/AuthProvider'
 import { dashboardPath, useAuth } from '../features/auth/AuthContext'
 import { FormNotice } from '../components/ui/FormNotice'
 import { Button } from '../components/ui/Button'
-import { useLocation, navigate } from './navigation'
+import { useLocation, navigate, buyerDestination, authHref } from './navigation'
 import { demoEnabled } from '../config/dataMode'
 const SellerPreviewPage = lazy(
   () => import('../pages/seller/SellerPreviewPage'),
@@ -39,6 +40,10 @@ function Routes() {
   const location = useLocation()
   const path = location.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
   const [registered, setRegistered] = useState(false)
+  const params = new URLSearchParams(location.split('?')[1]?.split('#')[0])
+  const returnTo = buyerDestination(
+    params.get('next') || window.history.state?.returnTo,
+  )
   const productRoute = path === '/products' || /^\/products\/[^/]+$/.test(path)
   const authPage = ['/', '/login', '/register'].includes(path)
   const editProduct = /^\/seller\/products\/([1-9]\d*)\/edit$/.exec(path)
@@ -61,15 +66,22 @@ function Routes() {
       : buyerPage || (productRoute && !demoEnabled)
         ? 'buyer'
         : null
-  const destination = auth.user ? dashboardPath(auth.user.role) : '/login'
+  const destination = auth.user
+    ? (authPage && auth.user.role === 'buyer' && returnTo) ||
+      dashboardPath(auth.user.role)
+    : '/login'
   const redirect =
     !auth.loading &&
     !auth.error &&
     ((authPage && auth.user) ||
       (protectedRole && (!auth.user || auth.user.role !== protectedRole)))
   useEffect(() => {
-    if (redirect) navigate(destination, { replace: true })
-  }, [redirect, destination])
+    if (redirect)
+      navigate(destination, {
+        replace: true,
+        state: { returnTo: buyerDestination(location) },
+      })
+  }, [redirect, destination, location])
   if (
     productRoute &&
     (demoEnabled || (!auth.loading && !auth.error && !redirect))
@@ -142,25 +154,34 @@ function Routes() {
       />
     )
   if (protectedRole === 'buyer') return <DashboardPage />
+  if (path === '/') return <HomePage />
   if (path === '/register')
     return (
       <RegisterPage
+        key={params.get('role')}
+        initialRole={params.get('role') === 'seller' ? 'seller' : 'buyer'}
+        returnTo={returnTo}
         onRegister={async ({ fullName, ...details }) => {
           await auth.register({ name: fullName, ...details })
           setRegistered(true)
-          navigate('/login', { replace: true })
+          navigate(authHref('/login', returnTo), { replace: true })
         }}
       />
     )
   if (path !== '/' && path !== '/login') return <NotFoundPage />
   return (
     <>
-      {registered && <FormNotice>Account created. Please log in.</FormNotice>}
       <LoginPage
-        registrationHref="/register"
+        registered={registered}
+        returnTo={returnTo}
+        registrationHref={authHref('/register', returnTo)}
         onLogin={async (credentials) => {
           const user = await auth.login(credentials)
-          navigate(dashboardPath(user.role), { replace: true })
+          setRegistered(false)
+          navigate(
+            (user.role === 'buyer' && returnTo) || dashboardPath(user.role),
+            { replace: true },
+          )
         }}
       />
     </>

@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { BuyerLayout } from '../../layouts/BuyerLayout'
 import { useLocation, navigate } from '../../app/navigation'
 import { catalogueApi } from '../../features/catalogue/api'
@@ -59,7 +59,7 @@ export function CataloguePage() {
     navigate('/products', { state: { scroll: window.scrollY } })
   return (
     <BuyerLayout>
-      <title>Shop pantry · Ceylon Pantry</title>
+      <title>Shop pantry · DryLeaf</title>
       <p className="market-breadcrumb">Home / Shop pantry</p>
       <div className="catalogue-heading">
         <div>

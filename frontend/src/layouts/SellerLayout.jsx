@@ -1,6 +1,5 @@
-import { MarketplaceHeader } from './BuyerLayout'
+import { SiteHeader } from './SiteHeader'
 import { Icon } from '../components/marketplace/Icon'
-import { UnavailableButton } from '../components/marketplace/States'
 import { useLocation } from '../app/navigation'
 import { DemoBanner } from '../components/marketplace/DemoBanner'
 export function SellerLayout({ profile, user, children, isDemo }) {
@@ -13,7 +12,7 @@ export function SellerLayout({ profile, user, children, isDemo }) {
       <a className="market-skip" href="#seller-main">
         Skip to seller content
       </a>
-      <MarketplaceHeader seller />
+      <SiteHeader />
       {isDemo && <DemoBanner />}
       <div className="market-container seller-shell">
         <aside className="seller-sidebar">
@@ -36,39 +35,6 @@ export function SellerLayout({ profile, user, children, isDemo }) {
               ? 'Illustrative demonstration data'
               : 'Your own seller account'}
           </small>
-          {!isDemo && (
-            <nav className="seller-workspace-nav" aria-label="Seller workspace">
-              {[
-                ['/seller/dashboard', 'Seller Dashboard'],
-                ['/seller/products', 'My Products'],
-                ['/seller/products/new', 'Add Product'],
-                ['/seller/orders', 'Manage fulfillments'],
-              ].map(([href, label]) => {
-                const current =
-                  path === href
-                    ? 'page'
-                    : href === '/seller/orders' &&
-                        path.startsWith('/seller/orders/')
-                      ? 'location'
-                      : undefined
-                return (
-                  <a
-                    key={href}
-                    href={href}
-                    aria-current={current}
-                    className={
-                      current ||
-                      (href === '/seller/products' && path.endsWith('/edit'))
-                        ? 'active'
-                        : undefined
-                    }
-                  >
-                    {label}
-                  </a>
-                )
-              })}
-            </nav>
-          )}
           {dashboard && (
             <nav aria-label="Seller dashboard sections">
               <a
@@ -100,7 +66,6 @@ export function SellerLayout({ profile, user, children, isDemo }) {
               >
                 <span aria-hidden="true">✧</span> <span>Forecasting</span>
               </a>
-              <UnavailableButton>Settings · coming later</UnavailableButton>
             </nav>
           )}
           {isDemo && (
@@ -112,13 +77,6 @@ export function SellerLayout({ profile, user, children, isDemo }) {
               </p>
             </div>
           )}
-          <div className="seller-support market-notice">
-            <strong>Support</strong>
-            <p>
-              For questions about your listing or stock, contact your
-              marketplace administrator.
-            </p>
-          </div>
         </aside>
         <main id="seller-main">{children}</main>
       </div>

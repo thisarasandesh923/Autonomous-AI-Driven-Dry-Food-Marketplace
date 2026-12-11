@@ -5,7 +5,7 @@ import { Button } from '../components/ui/Button'
 import { FormNotice } from '../components/ui/FormNotice'
 import { Link } from '../components/Link'
 export function DashboardPage() {
-  const { user, get, logout } = useAuth()
+  const { user, get } = useAuth()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -22,7 +22,7 @@ export function DashboardPage() {
     return () => controller.abort()
   }, [get, user.role, attempt])
   return (
-    <AuthLayout titleId="dashboard-title" accountLabel={`${user.role} account`}>
+    <AuthLayout titleId="dashboard-title">
       <h1
         id="dashboard-title"
         className="font-display text-title leading-heading capitalize"
@@ -43,23 +43,6 @@ export function DashboardPage() {
         <Link className="font-semibold text-primary underline" href="/products">
           Browse the pantry →
         </Link>
-        {user.role === 'buyer' && (
-          <>
-            <Link
-              className="font-semibold text-primary underline"
-              href="/buyer/cart"
-            >
-              Shopping cart
-            </Link>
-            <Link
-              className="font-semibold text-primary underline"
-              href="/buyer/orders"
-            >
-              My Orders
-            </Link>
-          </>
-        )}
-        <Button onClick={logout}>Log out</Button>
       </div>
     </AuthLayout>
   )

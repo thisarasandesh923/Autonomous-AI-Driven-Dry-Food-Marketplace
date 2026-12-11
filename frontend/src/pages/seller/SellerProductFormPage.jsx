@@ -41,7 +41,7 @@ export function SellerProductFormPage({ productId }) {
 
   return (
     <SellerLayout user={user}>
-      <title>{title} · Ceylon Pantry</title>
+      <title>{title} · DryLeaf</title>
       <header className="seller-title seller-product-heading">
         <h1>{title}</h1>
       </header>

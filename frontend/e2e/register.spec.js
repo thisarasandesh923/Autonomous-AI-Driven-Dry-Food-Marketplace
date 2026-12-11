@@ -14,7 +14,7 @@ for (const viewport of [
     await page.setViewportSize(viewport)
     await page.goto('/register')
     await page.evaluate(() => document.fonts.ready)
-    await expect(page).toHaveTitle('Create an account · Ceylon Pantry')
+    await expect(page).toHaveTitle('Create an account · DryLeaf')
     await expect(
       page.getByRole('heading', { name: 'Create an account' }),
     ).toBeVisible()
@@ -38,15 +38,12 @@ for (const viewport of [
     ).toBe(true)
     if (viewport.width === 1440) {
       const image = await page.getByRole('img').boundingBox()
-      expect(image.x).toBeCloseTo(60, 0)
-      expect(image.y).toBeCloseTo(133, 0)
-      expect(image.width).toBeCloseTo(613, 0)
-      expect(image.height).toBeCloseTo(499, 0)
+      expect(image.width).toBeGreaterThan(400)
+      expect(image.height).toBeGreaterThan(400)
       const name = await page.getByLabel('Full name').boundingBox()
-      expect(name.x).toBeCloseTo(813, 0)
-      expect(name.y).toBeCloseTo(396, 0)
-      expect(name.width).toBeCloseTo(495, 0)
-      expect(name.height).toBeCloseTo(53, 0)
+      expect(name.x + name.width).toBeLessThan(image.x)
+      expect(name.width).toBeGreaterThan(320)
+      expect(name.height).toBeGreaterThanOrEqual(44)
     }
     await page.evaluate(() => window.scrollTo(0, 0))
     await page.screenshot({
@@ -84,6 +81,8 @@ test('registration keyboard flow, API errors and native navigation', async ({
     page.getByRole('link', { name: 'Skip to registration' }),
   ).toBeFocused()
   await page.keyboard.press('Enter')
+  await page.keyboard.press('Tab')
+  await expect(page.getByLabel('Account role')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByLabel('Full name')).toBeFocused()
   await page.getByRole('button', { name: 'Create account' }).click()
@@ -123,7 +122,7 @@ test('registration keyboard flow, API errors and native navigation', async ({
   ).toEqual({ local: 0, session: 0 })
   await page.getByRole('link', { name: 'Log in', exact: true }).click()
   await expect(page).toHaveURL(/\/login$/)
-  await expect(page).toHaveTitle('Log in · Ceylon Pantry')
+  await expect(page).toHaveTitle('Log in · DryLeaf')
   await page.getByRole('link', { name: 'Create an account' }).click()
   await expect(page).toHaveURL(/\/register$/)
   await page.reload()

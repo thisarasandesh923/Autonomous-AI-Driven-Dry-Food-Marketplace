@@ -35,7 +35,7 @@ export function SellerDashboardPage({ preview = false, previewIdentity }) {
       user={user}
       isDemo={isPreview || data?.is_demo}
     >
-      <title>Seller dashboard · Ceylon Pantry</title>
+      <title>Seller dashboard · DryLeaf</title>
       <RequestState {...resource}>
         {data && (
           <>

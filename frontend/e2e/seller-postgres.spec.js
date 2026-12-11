@@ -81,6 +81,8 @@ async function checkResponsive(page, heading) {
   const nav = page.getByRole('navigation', { name: 'Seller workspace' })
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 })
+    const menu = page.getByRole('button', { name: 'Menu', exact: true })
+    if (await menu.isVisible()) await menu.click()
     expect(
       await page.locator('html').evaluate((root) => root.scrollWidth),
     ).toBeLessThanOrEqual(width)
@@ -392,9 +394,13 @@ test('validation, real network failure, duplicate pending edit and expired sessi
   expect(stored(product.id).name).toBe('Saved once')
   expect(patchRequests).toEqual([`${live}/seller/products/${product.id}`])
 
-  const expired = execFileSync(python, probeArgs('expired-token', seller.user.id), {
-    encoding: 'utf8',
-  }).trim()
+  const expired = execFileSync(
+    python,
+    probeArgs('expired-token', seller.user.id),
+    {
+      encoding: 'utf8',
+    },
+  ).trim()
   expect(
     (
       await request.get(`${live}/seller/products`, {

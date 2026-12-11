@@ -28,9 +28,7 @@ export function ProductDetailsPage({ id, onAddToCart, cartPending }) {
   return (
     <BuyerLayout>
       <title>
-        {product
-          ? `${product.name} · Ceylon Pantry`
-          : 'Product · Ceylon Pantry'}
+        {product ? `${product.name} · DryLeaf` : 'Product · DryLeaf'}
       </title>
       <nav className="market-breadcrumb" aria-label="Breadcrumb">
         <Link href="/products">Home</Link> /{' '}

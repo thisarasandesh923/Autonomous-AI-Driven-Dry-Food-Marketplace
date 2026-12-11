@@ -14,6 +14,31 @@ function subscribe(callback) {
   }
 }
 export const useLocation = () => useSyncExternalStore(subscribe, snapshot)
+export function buyerDestination(value) {
+  if (
+    typeof value !== 'string' ||
+    !/^\/(?:products(?:\/[1-9]\d*)?|buyer\/(?:dashboard|cart|orders(?:\/[1-9]\d*)?|checkout(?:\/confirmation\/[1-9]\d*)?))\/?(?:\?[^#]*)?$/.test(
+      value,
+    )
+  )
+    return null
+  if (
+    value.includes('\\') ||
+    Array.from(value).some(
+      (char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127,
+    )
+  )
+    return null
+  return value
+}
+
+export function authHref(path, returnTo) {
+  return buyerDestination(returnTo)
+    ? path +
+        (path.includes('?') ? '&' : '?') +
+        new URLSearchParams({ next: returnTo })
+    : path
+}
 export function navigate(url, { replace = false, state = {} } = {}) {
   window.history.replaceState(
     { ...window.history.state, scroll: window.scrollY },

@@ -68,8 +68,12 @@ test('seller can add, edit and change availability through live APIs', async ({
   const account = await createSeller(request)
   await login(page, account)
   const sidebar = page.getByRole('navigation', { name: 'Seller workspace' })
+  if (await page.getByRole('button', { name: 'Menu', exact: true }).isVisible())
+    await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await sidebar.getByRole('link', { name: 'My Products' }).click()
   await expect(page.getByText(/No products yet/)).toBeVisible()
+  if (await page.getByRole('button', { name: 'Menu', exact: true }).isVisible())
+    await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await sidebar.getByRole('link', { name: 'Add Product' }).click()
   await page.getByLabel('Product name').fill('Dried jackfruit')
   await page.getByLabel('Category').fill('Fruit')
@@ -121,6 +125,7 @@ test('seller can add, edit and change availability through live APIs', async ({
   expect(
     await page.locator('html').evaluate((root) => root.scrollWidth),
   ).toBeLessThanOrEqual(390)
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
   expect(
     await sidebar.evaluate((nav) => nav.scrollWidth <= nav.clientWidth),
   ).toBe(true)
@@ -139,7 +144,9 @@ test('seller can add, edit and change availability through live APIs', async ({
     stock_quantity: 0,
     is_active: true,
   })
-  await sidebar.getByRole('link', { name: 'Seller Dashboard' }).click()
+  if (await page.getByRole('button', { name: 'Menu', exact: true }).isVisible())
+    await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  await sidebar.getByRole('link', { name: 'Overview' }).click()
   await expect(
     page.getByRole('heading', { name: 'Inventory', exact: true }),
   ).toBeVisible()
