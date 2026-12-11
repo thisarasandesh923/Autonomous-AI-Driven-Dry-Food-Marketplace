@@ -171,3 +171,34 @@ The [28 local seller screenshots](../../frontend/test-results/stage04d/seller-ce
 | `docs/integration/` | `MARKETPLACE_UX_PLAN.md` |
 
 **Next action.** Integration lead to review the 16-file working tree. Member 01 reviews listing ownership, inventory and editing. Member 02 reviews buyer-facing catalogue regression. Member 03 reviews cart edits and checkout replay with later cart additions. Member 04 reviews shared order tracking, transitions, cancellation and the seller payment-status contract gap. After explicit Stage 04E approval and positive identification of the guarded PostgreSQL target, rerun its backend and browser suites and verify concurrent checkout, idempotency, stock restoration and buyer/seller isolation across the four modules.
+
+## Stage 04E verification checkpoint
+
+Actual checkpoint: `06559eab9ec2d012600f2e76592395b320cf062a` (`feat(ux): enhance seller onboarding and fulfillment workspace`). The branch remained `feature/sprint2-marketplace-ux`; no push or merge was performed.
+
+### Executed verification
+
+| Check | Actual result |
+| --- | --- |
+| Git diff check | Passed before the Stage 04D checkpoint; the working tree was clean immediately after the commit. |
+| Frontend Vitest | 104 of 104 passed across 14 files. |
+| ESLint | Passed with zero warnings. |
+| Production build | Passed; 94 modules transformed. |
+| Backend pytest | 116 passed and 22 guarded PostgreSQL tests skipped; 2 warnings were reported. The guarded tests used `DRYLEAF_FINAL_PG_TESTS=0`. |
+| API-mode Chrome | 31 of 31 passed against the disposable SQLite FastAPI fixture. |
+| Demo-mode Chrome | 6 of 6 passed with `VITE_DATA_MODE=demo` and `PLAYWRIGHT_CHANNEL=chrome`. |
+| Prettier check | Not clean across 56 existing frontend files. This report is a baseline formatting issue; no unrelated formatting rewrite was performed. |
+
+The API-mode run verified public, buyer and seller interface journeys, including the seller-center browser scenario and the buyer checkout recovery journey. Those browser runs used disposable SQLite and explicitly intercepted only the documented mobile-cart scenario. They do not establish PostgreSQL transaction or concurrency verification.
+
+### PostgreSQL blocker
+
+The pinned port `127.0.0.1:55433` was not listening in this workspace, and the approved cluster root at `E:\Sprint_2\DryLeaf-Seller\backend\.venv\dryleaf-final-integration-pg17` was unavailable as a live target. The guarded PostgreSQL tests remain unexecuted; no fallback database or credentials were used.
+
+Required transfer step: stop the ordinary PostgreSQL service if needed, transfer the reviewed commit without rewriting history, run `postgres_fullstack.py --mode pytest` and `--mode browser` on the original integration machine with the pinned system identifier and credentials, and only then update this section with the actual run counts and database confirmation.
+
+### Remaining limitations
+
+- PostgreSQL concurrency, idempotency replay, rollback and stock restoration remain unverified in this checkout.
+- Prettier reports baseline formatting differences outside the reviewed Stage 04D scope.
+- Seller fulfillment responses omit payment status; the existing UI limitation remains documented and no contract was added.
