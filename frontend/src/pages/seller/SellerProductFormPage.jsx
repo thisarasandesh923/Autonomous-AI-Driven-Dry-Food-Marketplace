@@ -41,9 +41,16 @@ export function SellerProductFormPage({ productId }) {
 
   return (
     <SellerLayout user={user}>
-      <title>{title} · DryLeaf</title>
+      <title>{`${title} · DryLeaf`}</title>
       <header className="seller-title seller-product-heading">
-        <h1>{title}</h1>
+        <div>
+          <h1>{title}</h1>
+          <p>
+            {productId
+              ? 'Update the details buyers see for this pack.'
+              : 'Create one listing for one pack size. Your product becomes active when you save it.'}
+          </p>
+        </div>
       </header>
       {productId ? (
         <ProductEditor

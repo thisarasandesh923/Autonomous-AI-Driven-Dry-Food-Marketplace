@@ -1,34 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { Notice, RequestState } from '../../components/marketplace/States'
-import { Icon } from '../../components/marketplace/Icon'
+import { ProductImage } from '../../features/catalogue/components/ProductCard'
 import { useAuth } from '../../features/auth/AuthContext'
 import { liveCurrency, livePrice } from '../../features/catalogue/apiService'
 import { sellerApi } from '../../features/seller/api'
 import { useSellerProducts } from '../../features/seller/useSellerProducts'
 import { SellerLayout } from '../../layouts/SellerLayout'
 
-function ProductImage({ url }) {
-  const [failed, setFailed] = useState(false)
-  return url && /^https?:\/\//i.test(url) && !failed ? (
-    <img
-      src={url}
-      alt=""
-      width="80"
-      height="80"
-      loading="lazy"
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-    />
-  ) : (
-    <div className="seller-product-placeholder" aria-hidden="true">
-      <Icon name="shop" />
-    </div>
-  )
-}
-
 export function SellerProductsPage() {
   const { user, request } = useAuth()
   const resource = useSellerProducts(user.id, request)
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('all')
   const [updates, setUpdates] = useState({})
   const [pending, setPending] = useState({})
   const [errors, setErrors] = useState({})
@@ -53,7 +36,10 @@ export function SellerProductsPage() {
     const { id, is_active: active, name } = product
     if (
       requests.current.has(id) ||
-      (active && !window.confirm(`Deactivate ${name}?`))
+      (active &&
+        !window.confirm(
+          `Deactivate ${name}? Buyers will no longer see this listing.`,
+        ))
     )
       return
     const controller = new AbortController()
@@ -80,6 +66,19 @@ export function SellerProductsPage() {
     }
   }
 
+  const products = (resource.data?.items || []).map(
+    (item) => updates[item.id] || item,
+  )
+  const visible = products.filter(
+    (p) =>
+      [p.name, p.category, p.origin].some((value) =>
+        value?.toLowerCase().includes(search.trim().toLowerCase()),
+      ) &&
+      (filter === 'all' ||
+        (filter === 'active' && p.is_active) ||
+        (filter === 'inactive' && !p.is_active) ||
+        (filter === 'empty' && p.stock_quantity === 0)),
+  )
   return (
     <SellerLayout user={user}>
       <title>My Products · DryLeaf</title>
@@ -104,18 +103,60 @@ export function SellerProductsPage() {
             No products yet. Add a product to start your inventory.
           </Notice>
         )}
-        {resource.data?.items.length > 0 && (
+        {products.length > 0 && (
+          <div className="sc-tools">
+            <label>
+              Search listings
+              <input
+                type="search"
+                value={search}
+                placeholder="Name, category or origin"
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
+            <label>
+              Show listings
+              <select
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              >
+                <option value="all">All products</option>
+                <option value="active">Active listings</option>
+                <option value="inactive">Inactive listings</option>
+                <option value="empty">Out of stock</option>
+              </select>
+            </label>
+            <button
+              className="market-outline"
+              onClick={() => {
+                setSearch('')
+                setFilter('all')
+              }}
+            >
+              Reset filters
+            </button>
+            <p role="status">
+              {visible.length} of {products.length} shown
+            </p>
+          </div>
+        )}
+        {products.length > 0 && !visible.length && (
+          <Notice>
+            No listings match these filters. Clear the filters to see your
+            inventory.
+          </Notice>
+        )}
+        {visible.length > 0 && (
           <ul className="seller-product-list">
-            {resource.data.items.map((item) => {
-              const product = updates[item.id] || item
+            {visible.map((product) => {
               return (
                 <li
                   key={product.id}
                   className="market-panel seller-product-card"
                 >
                   <ProductImage
-                    key={product.image_url}
-                    url={product.image_url}
+                    image={{ url: product.image_url }}
+                    name={product.name}
                   />
                   <div className="seller-product-info">
                     <h2>{product.name}</h2>
@@ -132,7 +173,7 @@ export function SellerProductsPage() {
                       {product.stock_quantity === 0 && ' · Out of stock'}
                     </p>
                     <p aria-live="polite">
-                      <strong>
+                      <strong className="sc-status">
                         {product.is_active ? 'Active' : 'Inactive'}
                       </strong>
                     </p>

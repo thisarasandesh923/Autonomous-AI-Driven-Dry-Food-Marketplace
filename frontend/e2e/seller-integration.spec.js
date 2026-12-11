@@ -161,20 +161,29 @@ test('real seller API: empty account, owned inventory, refresh and error recover
   await addProduct(request, other, 'Another seller private stock', 999)
   await login(page, own)
   await expect(page.getByText('No products yet')).toBeVisible()
-  await expect(page.getByText(/0 products · 0 available packs/)).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Add your first product' }),
+  ).toBeVisible()
   await addProduct(request, own, 'Own mango', 5)
   await addProduct(request, own, 'Own sold out', 0)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Own mango' })).toBeVisible()
   await expect(page.locator('#inventory .seller-row')).toHaveCount(2)
-  await expect(page.getByText(/2 products · 5 available packs/)).toBeVisible()
+  await expect(
+    page
+      .locator('dt')
+      .filter({ hasText: 'Total products' })
+      .locator('..')
+      .locator('dd'),
+  ).toHaveText('2')
+  await expect(page.getByText('250 g · 5 packs')).toBeVisible()
   await expect(page.getByText('250 g · 0 packs')).toBeVisible()
   await expect(page.getByText('Another seller private stock')).toHaveCount(0)
-  await expect(page.getByText('Order summary unavailable')).toBeVisible()
-  await expect(page.getByText('No demand forecast available')).toBeVisible()
+  await expect(page.getByText(/No fulfillments yet/)).toBeVisible()
+  await expect(page.getByText('0 pending fulfillments')).toBeVisible()
   await expect(
-    page.getByText('Restock thresholds are not configured.'),
-  ).toBeVisible()
+    page.getByText(/Own revenue|Forecast error|Low stock/),
+  ).toHaveCount(0)
   let failing = true
   await page.route('http://127.0.0.1:8000/seller/dashboard', (route) =>
     failing

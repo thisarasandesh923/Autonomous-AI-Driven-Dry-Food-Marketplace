@@ -22,7 +22,8 @@ function OrdersPage({ seller = false }) {
 
   return (
     <OrderLayout seller={seller}>
-      <h1>{seller ? 'Orders' : 'My Orders'}</h1>
+      {seller && <title>Fulfillments · Seller Center</title>}
+      <h1>{seller ? 'Fulfillments' : 'My Orders'}</h1>
       {!seller && (
         <>
           <title>My orders · DryLeaf</title>
@@ -32,30 +33,58 @@ function OrdersPage({ seller = false }) {
         </>
       )}
       {seller && (
-        <label className="orders-filter">
-          Fulfillment status
-          <select
-            value={status}
-            onChange={(event) => {
-              setStatus(event.target.value)
-              setPage(1)
-            }}
-          >
-            <option value="">All statuses</option>
-            {[...progress, 'CANCELLED'].map((value) => (
-              <option key={value} value={value}>
-                {statusLabel(value)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <>
+          <p>
+            Your fulfillment contains the products a customer ordered from you.
+            Open it to review delivery details and update its status.
+          </p>
+          <label className="orders-filter">
+            Fulfillment status
+            <select
+              value={status}
+              onChange={(event) => {
+                setStatus(event.target.value)
+                setPage(1)
+              }}
+            >
+              <option value="">All statuses</option>
+              {[...progress, 'CANCELLED'].map((value) => (
+                <option key={value} value={value}>
+                  {statusLabel(value)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
       )}
       <OrderState resource={resource}>
         {(data) => (
           <>
             {data.items.length === 0 && (
               <div className={seller ? undefined : 'buyer-surface'}>
-                <p>No orders to show.</p>
+                <p>
+                  {seller
+                    ? status
+                      ? 'No fulfillments match this status.'
+                      : 'No fulfillments yet. They will appear here when a customer orders your products.'
+                    : 'No orders to show.'}
+                </p>
+                {seller &&
+                  (status ? (
+                    <button
+                      className="market-outline"
+                      onClick={() => {
+                        setStatus('')
+                        setPage(1)
+                      }}
+                    >
+                      Show all statuses
+                    </button>
+                  ) : (
+                    <Link className="sc-link" href="/seller/products">
+                      Manage products
+                    </Link>
+                  ))}
                 {!seller && (
                   <Link className="buyer-link" href="/products">
                     Continue shopping →
@@ -67,8 +96,10 @@ function OrdersPage({ seller = false }) {
               {data.items.map((item) => (
                 <li key={item.id} className="order-card">
                   <div>
-                    <h2>Order #{seller ? item.order_id : item.id}</h2>
-                    {seller && <p>Fulfillment #{item.id}</p>}
+                    <h2>
+                      {seller ? 'Fulfillment' : 'Order'} #{item.id}
+                    </h2>
+                    {seller && <p>Customer order #{item.order_id}</p>}
                     <p>
                       <OrderDate value={item.created_at} />
                     </p>
@@ -82,7 +113,7 @@ function OrdersPage({ seller = false }) {
                   </div>
                   <div>
                     <p>
-                      <strong className={seller ? undefined : 'buyer-status'}>
+                      <strong className={seller ? 'sc-status' : 'buyer-status'}>
                         {statusLabel(item.status)}
                       </strong>
                     </p>

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useResource } from '../../api/useResource'
 import { Link } from '../../components/Link'
 import { Notice } from '../../components/marketplace/States'
@@ -161,6 +161,10 @@ export function SellerOrderDetailsPage({ id }) {
   const pending = useRef(false)
   const [saving, setSaving] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const dialog = useRef(null)
+  useEffect(() => {
+    if (confirming) dialog.current?.showModal()
+  }, [confirming])
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
 
@@ -178,6 +182,7 @@ export function SellerOrderDetailsPage({ id }) {
       setError(failure.message)
       if (failure.status === 409) setRevision((value) => value + 1)
     } finally {
+      if (dialog.current?.open) dialog.current.close()
       setConfirming(false)
       setSaving(false)
       pending.current = false
@@ -186,38 +191,89 @@ export function SellerOrderDetailsPage({ id }) {
 
   return (
     <OrderLayout seller>
-      <Link href="/seller/orders">Back to Orders</Link>
+      <title>{`Fulfillment #${id} · Seller Center`}</title>
+      <Link className="sc-link" href="/seller/orders">
+        Back to fulfillments
+      </Link>
       <h1>Fulfillment #{id}</h1>
       {error && <Notice error>{error}</Notice>}
       {success && <Notice>{success}</Notice>}
       <OrderState resource={resource}>
         {(fulfillment) => (
-          <>
-            <p>
-              Order #{fulfillment.order_id} ·{' '}
-              <OrderDate value={fulfillment.created_at} />
-            </p>
-            <p>
-              Status <strong>{statusLabel(fulfillment.status)}</strong>
-            </p>
-            <OrderItems
-              items={fulfillment.items}
-              currency={fulfillment.currency}
-            />
-            <p>
-              Seller subtotal{' '}
-              <strong>
-                <Amount
-                  value={fulfillment.subtotal}
-                  currency={fulfillment.currency}
-                />
-              </strong>
-            </p>
-            <DeliveryAddress delivery={fulfillment.delivery} />
-            {confirming ? (
-              <section aria-label="Confirm cancellation">
-                <p>Cancel this fulfillment and return its items to stock?</p>
+          <div className="sc-fulfillment">
+            <section className="sc-panel">
+              <h2>Fulfillment summary</h2>
+              <p>
+                Order #{fulfillment.order_id} ·{' '}
+                <OrderDate value={fulfillment.created_at} />
+              </p>
+              <p>
+                Status{' '}
+                <strong className="sc-status">
+                  {statusLabel(fulfillment.status)}
+                </strong>
+              </p>
+              <p>
+                {
+                  {
+                    PENDING:
+                      'Review the packs and delivery address, then confirm you can fill this order.',
+                    CONFIRMED:
+                      'Start processing when you begin preparing the packs.',
+                    PROCESSING:
+                      'Mark shipped when the parcel has been dispatched.',
+                    SHIPPED:
+                      'Mark delivered after the customer receives the parcel.',
+                    DELIVERED: 'Delivery is complete.',
+                    CANCELLED: 'This fulfillment has been cancelled.',
+                  }[fulfillment.status]
+                }
+              </p>
+              <p>Payment status is unavailable in the seller record.</p>
+            </section>
+            <section className="sc-panel">
+              <DeliveryAddress delivery={fulfillment.delivery} />
+            </section>
+            <section className="sc-panel sc-wide">
+              <h2>Products to fulfill</h2>
+              <OrderItems
+                items={fulfillment.items}
+                currency={fulfillment.currency}
+              />
+              <p>
+                Seller subtotal{' '}
+                <strong>
+                  <Amount
+                    value={fulfillment.subtotal}
+                    currency={fulfillment.currency}
+                  />
+                </strong>
+              </p>
+            </section>
+            {confirming && (
+              <dialog
+                className="sc-dialog"
+                ref={dialog}
+                aria-labelledby="sc-cancel-title"
+                onCancel={(e) => {
+                  if (saving) e.preventDefault()
+                }}
+                onClose={() => setConfirming(false)}
+              >
+                <h2 id="sc-cancel-title">Cancel fulfillment #{id}?</h2>
+                <p>
+                  Cancelling returns these packs to inventory and ends this
+                  fulfillment.
+                </p>
                 <div className="orders-actions">
+                  <button
+                    type="button"
+                    className="market-outline"
+                    disabled={saving}
+                    onClick={() => dialog.current?.close()}
+                  >
+                    Keep fulfillment
+                  </button>
                   <button
                     type="button"
                     className="market-outline"
@@ -226,36 +282,29 @@ export function SellerOrderDetailsPage({ id }) {
                   >
                     Confirm cancellation
                   </button>
-                  <button
-                    type="button"
-                    className="market-outline"
-                    disabled={saving}
-                    onClick={() => setConfirming(false)}
-                  >
-                    Keep fulfillment
-                  </button>
                 </div>
-              </section>
-            ) : (
-              <div className="orders-actions">
-                {nextActions[fulfillment.status]?.map((status) => (
-                  <button
-                    type="button"
-                    className="market-outline"
-                    key={status}
-                    disabled={saving}
-                    onClick={() =>
-                      status === 'CANCELLED'
-                        ? setConfirming(true)
-                        : update(status)
-                    }
-                  >
-                    {actionLabels[status]}
-                  </button>
-                ))}
-              </div>
+              </dialog>
             )}
-          </>
+            <div className="orders-actions sc-wide">
+              {nextActions[fulfillment.status]?.map((status) => (
+                <button
+                  type="button"
+                  className={
+                    status === 'CANCELLED' ? 'market-outline' : 'market-primary'
+                  }
+                  key={status}
+                  disabled={saving}
+                  onClick={() =>
+                    status === 'CANCELLED'
+                      ? setConfirming(true)
+                      : update(status)
+                  }
+                >
+                  {actionLabels[status]}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
       </OrderState>
     </OrderLayout>

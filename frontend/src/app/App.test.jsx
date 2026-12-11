@@ -123,8 +123,14 @@ beforeEach(() => {
           total_price: '0.00',
         }
       else if (path === '/buyer/orders') data = recentOrders
-      else if (path === '/products')
+      else if (path === '/products' || path === '/seller/orders')
         data = { items: [], total: 0, page: 1, page_size: 20 }
+      else if (path === '/seller/dashboard')
+        data = {
+          inventory: [],
+          summary: { total_products: 0, available_packs: 0 },
+          user: account(role),
+        }
       else
         data = { message: `Welcome to ${role} dashboard`, user: account(role) }
       return { ok: status < 400, status, json: async () => data }

@@ -112,7 +112,7 @@ it('lists actual owned products, availability, stock, and count without labellin
   expect(screen.getByText('2 products')).toBeVisible()
   expect(screen.getByText('Active', { exact: true })).toBeVisible()
   expect(screen.getByText('Inactive', { exact: true })).toBeVisible()
-  expect(screen.getByText(/Out of stock/)).toBeVisible()
+  expect(screen.getByText('Stock: 0 · Out of stock')).toBeVisible()
   expect(screen.getAllByText(/12.50 · currency not configured/)).toHaveLength(2)
   expect(
     screen.getByRole('link', { name: 'Edit Dried mango' }),

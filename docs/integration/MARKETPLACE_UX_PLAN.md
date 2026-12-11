@@ -125,3 +125,49 @@ The live browser test observed four purchased packs across two sellers for USD 4
 | `frontend/src/pages/seller/` | `SellerProductsPage.test.jsx` (buyer-role guard fixture now supplies the buyer dashboard contracts) |
 | `frontend/e2e/` | `auth-integration.spec.js`, `buyer-journey.spec.js` (new), `marketplace.spec.js`, `orders-integration.spec.js` |
 | `docs/integration/` | `MARKETPLACE_UX_PLAN.md` |
+
+## Stage 04D Seller Center
+
+The reviewed 25-file Stage 04C checkpoint is `e0c73e52492bc435b9732b1f6269b11031b02b32` on `feature/sprint2-marketplace-ux`, immediately after Stage 04B at `ab8a19e86efede30f1d9773a134465f40503d27c`. Stage 04D is implemented locally and awaits review. This checkpoint introduces no backend contracts, dependencies, database migrations or required runtime environment variables.
+
+### Verified seller journey and API dependencies
+
+- A guest followed **Become a seller**, registered with the seller role, signed in and published an active listing from **Add your first product**. Onboarding requires successful empty inventory and fulfillment responses. The live seller navigation links to Overview, My Products, Add Product and Fulfillments, shows the signed-in account and supports logout.
+- The dashboard computes product counts from the complete inventory in authenticated `GET /seller/dashboard`. Inactive and zero-stock listings appear first. Pending fulfillments use the server total from `GET /seller/orders?status=PENDING&page=1&page_size=1`. Recent fulfillments use the first three records from the unfiltered endpoint. Each request has independent loading, error and retry handling.
+- My Products searches the owned `GET /seller/products` collection and filters by active, inactive or zero stock. The forms use `POST /seller/products` for initial stock and listing details, `PATCH /seller/products/{id}` for changed metadata and `PATCH /seller/products/{id}/availability` for confirmed availability changes. Editing preserves decimal prices and excludes stock from the payload.
+- Fulfillment list and detail use `GET /seller/orders` and `GET /seller/orders/{id}`. Permitted actions use `PATCH /seller/orders/{id}/status`. Seller views show the parent order reference, persisted items, quantities, prices and seller subtotal. Detail includes delivery information. The seller contract omits payment status. The UI reports that limitation. Any seller-scoped read-only payment status field needs separate contract approval.
+- The browser test edited the listing price to USD 8.25 and placed two real synthetic orders, including a two-seller order. Checkout took stock from eight packs to six. The seller delivered one fulfillment and cancelled the other. The API returned seven packs afterward. A separate buyer session saw Delivered and Pending on the multi-seller order and Cancelled on the second order. A different seller received 404 for both read and update of the first seller's fulfillment. An invalid transition returned 409.
+- Shared order pages select seller-specific presentation by role. Buyer regression coverage exercised cart edits, checkout recovery using the original key, later cart additions and partially cancelled multi-seller tracking. The separate seller preview continues to use demonstration data.
+
+### Verification and reproduction
+
+| Check | Final result |
+| --- | --- |
+| Frontend `npm test` | 104 passed across 14 Vitest files. Includes isolated mocked states, validation, confirmed writes, failure recovery and paginated fulfillment totals. |
+| API-mode Chrome | 31 passed across nine specs. Seller and buyer journeys used authenticated FastAPI and disposable SQLite. The regression set also includes intercepted browser error and mobile-cart scenarios. |
+| Demo-mode Chrome | 6 passed in a separate run with the API stopped. |
+| Backend pytest | 116 passed, 22 guarded PostgreSQL tests skipped, one Starlette TestClient deprecation warning. |
+| Frontend build and lint | `npm run lint` passed with zero warnings. `npm run build` passed with 94 modules. |
+| Responsive and accessibility | Nine seller states fit 390, 768 and 1440 px. Desktop axe checks passed for all nine, with additional seller inventory checks at each width. Keyboard checks verified invalid-field focus, mobile menu Escape and focus return, and cancellation dialog initial focus, Escape and focus return. Fixed the add/edit document title and initial cancellation focus during browser verification. |
+| Unexecuted | The approved PostgreSQL cluster was unavailable in this checkout. The guarded PostgreSQL browser specs `orders-integration.spec.js` and `seller-postgres.spec.js` remain outstanding. PostgreSQL locking, concurrent writes and transaction behavior need separate verification. |
+
+1. From `backend`, set `PYTHON_DOTENV_DISABLED=1` and `DRYLEAF_FINAL_PG_TESTS=0`. Run `.venv/Scripts/python.exe -B -m pytest -q`. Start the guarded HTTP fixture with `.venv/Scripts/python.exe -B -m uvicorn tests.live_api:app --host 127.0.0.1 --port 8000`.
+2. From `frontend`, run `npm test`, `npm run lint` and `npm run build`. For the API-mode frontend and browser runner, set `VITE_DATA_MODE=api`, `VITE_API_URL=http://127.0.0.1:8000`, `DRYLEAF_LIVE_API=http://127.0.0.1:8000`, `PLAYWRIGHT_CHANNEL=chrome` and `VITE_MARKETPLACE_CURRENCY=USD` for the USD-denominated fixtures. Use a fresh frontend server in this mode.
+3. Run `npm run test:e2e -- e2e/seller-center.spec.js e2e/seller-integration.spec.js e2e/buyer-journey.spec.js e2e/marketplace.spec.js e2e/cart.spec.js e2e/auth-integration.spec.js e2e/storefront.spec.js e2e/login.spec.js e2e/register.spec.js --trace=off --output=test-results/stage04d`.
+4. Stop the API and the API-mode frontend. In demo mode (`VITE_DATA_MODE=demo`), run `npm run test:e2e -- e2e/frontend-demo.spec.js --trace=off --output=test-results/stage04d-demo` with Chrome. Frontend-only demo tests require no account or database.
+
+The [28 local seller screenshots](../../frontend/test-results/stage04d/seller-center-seller-publi-027ed-fills-a-real-customer-order-chromium) are Git-ignored. Filenames use `<screen>-<width>.png` for `onboarding`, `dashboard`, `products`, `filtered-products`, `add-product`, `edit-product`, `fulfillments`, `fulfillment-detail` and `cancel-dialog` at 390, 768 and 1440 px. The mobile menu is `seller-navigation-390.png`.
+
+### Stage 04D file manifest
+
+| Directory | Files |
+| --- | --- |
+| `frontend/src/layouts/` | `SellerLayout.jsx`, `seller-center.css` (new) |
+| `frontend/src/pages/seller/` | `SellerDashboardPage.jsx`, `SellerDashboardPage.test.jsx`, `SellerProductsPage.jsx`, `SellerProductsPage.test.jsx`, `SellerProductFormPage.jsx` |
+| `frontend/src/features/seller/components/` | `SellerOverview.jsx` (new), `SellerProductForm.jsx` |
+| `frontend/src/features/orders/` | `OrdersPage.jsx`, `OrderDetailsPage.jsx` (shared buyer/seller pages) |
+| `frontend/src/app/` | `App.test.jsx` |
+| `frontend/e2e/` | `seller-center.spec.js` (new), `seller-integration.spec.js`, `orders-integration.spec.js` |
+| `docs/integration/` | `MARKETPLACE_UX_PLAN.md` |
+
+**Next action.** Integration lead to review the 16-file working tree. Member 01 reviews listing ownership, inventory and editing. Member 02 reviews buyer-facing catalogue regression. Member 03 reviews cart edits and checkout replay with later cart additions. Member 04 reviews shared order tracking, transitions, cancellation and the seller payment-status contract gap. After explicit Stage 04E approval and positive identification of the guarded PostgreSQL target, rerun its backend and browser suites and verify concurrent checkout, idempotency, stock restoration and buyer/seller isolation across the four modules.

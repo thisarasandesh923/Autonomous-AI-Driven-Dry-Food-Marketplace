@@ -1,4 +1,6 @@
 import { SiteHeader } from './SiteHeader'
+import { Link } from '../components/Link'
+import './seller-center.css'
 import { Icon } from '../components/marketplace/Icon'
 import { useLocation } from '../app/navigation'
 import { DemoBanner } from '../components/marketplace/DemoBanner'
@@ -7,6 +9,24 @@ export function SellerLayout({ profile, user, children, isDemo }) {
   const path = location.split(/[?#]/)[0].replace(/\/+$/, '')
   const active = location.split('#')[1] || 'overview'
   const dashboard = isDemo || path === '/seller/dashboard'
+  if (!isDemo)
+    return (
+      <div className="marketplace seller-center">
+        <a className="market-skip" href="#seller-main">
+          Skip to seller content
+        </a>
+        <SiteHeader />
+        <div className="sc-container">
+          <div className="sc-context">
+            <Link href="/seller/dashboard">Seller Center</Link>
+            <span>{user.email}</span>
+          </div>
+          <main id="seller-main" tabIndex={-1}>
+            {children}
+          </main>
+        </div>
+      </div>
+    )
   return (
     <div className="marketplace seller-workspace">
       <a className="market-skip" href="#seller-main">

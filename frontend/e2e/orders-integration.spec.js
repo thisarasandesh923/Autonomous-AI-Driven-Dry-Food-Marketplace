@@ -448,8 +448,8 @@ test('buyer explicitly places a new order after replay finds no committed order'
   })
   await expect(page.getByRole('heading', { name: 'Inventory' })).toBeVisible()
   await expect(
-    page.getByRole('link', { name: 'Order summary', exact: true }),
-  ).toHaveAttribute('href', '#orders')
+    page.getByRole('link', { name: 'Manage fulfillments', exact: true }),
+  ).toHaveAttribute('href', '/seller/orders')
   await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await expect(fulfillmentLink).toHaveAttribute('href', '/seller/orders')
   await workspace.getByRole('link', { name: 'Add Product' }).focus()

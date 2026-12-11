@@ -4,6 +4,7 @@ import { useResource } from '../../api/useResource'
 import { sellerApi } from '../../features/seller/api'
 import { SellerLayout } from '../../layouts/SellerLayout'
 import { RequestState, Notice } from '../../components/marketplace/States'
+import { SellerOverview } from '../../features/seller/components/SellerOverview'
 import { SellerKpiGrid } from '../../features/seller/components/SellerKpiGrid'
 import {
   SellerOrdersSummary,
@@ -28,6 +29,13 @@ export function SellerDashboardPage({ preview = false, previewIdentity }) {
     `seller:${isPreview ? 'preview' : user.id}`,
     fetcher,
   )
+  if (!isPreview)
+    return (
+      <SellerLayout user={user}>
+        <title>Seller Center · DryLeaf</title>
+        <SellerOverview user={user} get={get} resource={resource} />
+      </SellerLayout>
+    )
   const data = resource.data
   return (
     <SellerLayout
