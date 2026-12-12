@@ -31,18 +31,38 @@ MIGRATIONS = (
 )
 
 
+def selected_target():
+    target = os.environ.get("DRYLEAF_PG_TARGET", "native")
+    if target not in {"native", "docker", "ci"}:
+        raise RuntimeError("Unsupported DRYLEAF_PG_TARGET")
+    return target
+
+
 def clear_pg_environment():
+    if selected_target() == "ci":
+        from tests.ci_postgres_target import runner_context
+
+        runner_context()  # CI rejects overrides before any caller can discard them.
+        return
     for key in list(os.environ):
         if key.upper().startswith("PG"):
             del os.environ[key]
 
 
-@lru_cache(maxsize=1)
 def cluster_identifier():
-    if os.getenv("DRYLEAF_PG_TARGET") == "docker":
+    if selected_target() == "ci":
+        from tests.ci_postgres_target import approved_service
+
+        return approved_service().system
+    if selected_target() == "docker":
         from tests.docker_postgres_target import cluster_identifier as docker_identifier
 
         return docker_identifier()
+    return native_identifier()
+
+
+@lru_cache(maxsize=1)
+def native_identifier():
     if ROOT != APPROVED_ROOT or not CLUSTER.is_dir() or CLUSTER.resolve() != CLUSTER:
         raise RuntimeError("The approved Final Integration cluster is unavailable")
     result = subprocess.check_output([str(BIN / "pg_controldata.exe"), str(CLUSTER)], text=True)
@@ -73,7 +93,11 @@ def verify(connection, database, role, expected_identifier):
 
 
 def credential(name):
-    if os.getenv("DRYLEAF_PG_TARGET") == "docker":
+    if selected_target() == "ci":
+        from tests.ci_postgres_target import credential as ci_credential
+
+        return ci_credential(name)
+    if selected_target() == "docker":
         from tests.docker_postgres_target import credential as docker_credential
 
         return docker_credential(name)
@@ -81,7 +105,11 @@ def credential(name):
 
 
 def connect(*, database=DATABASE, role=APP_ROLE, schema="public", password=None, autocommit=True):
-    if os.getenv("DRYLEAF_PG_TARGET") == "docker":
+    if selected_target() == "ci":
+        from tests.ci_postgres_target import connect as ci_connect
+
+        return ci_connect(database=database, role=role, schema=schema, password=password, autocommit=autocommit)
+    if selected_target() == "docker":
         from tests import docker_postgres_target
 
         if (database, role) == (
@@ -138,7 +166,7 @@ def migrate(connection, *, bootstrap=False, migrations=MIGRATIONS):
 
 @contextmanager
 def isolated_schema():
-    if os.getenv("DRYLEAF_PG_TARGET") == "docker":
+    if selected_target() == "docker":
         from tests.docker_postgres_target import isolated_schema as docker_schema
 
         with docker_schema() as schema:
@@ -156,7 +184,7 @@ def isolated_schema():
 
 @contextmanager
 def isolated_engine():
-    if os.getenv("DRYLEAF_PG_TARGET") == "docker":
+    if selected_target() == "docker":
         from tests.docker_postgres_target import isolated_engine as docker_engine
 
         with docker_engine() as db:
