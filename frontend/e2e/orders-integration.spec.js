@@ -100,16 +100,20 @@ test('buyer recovers a checkout after a lost response and tracks seller fulfillm
   const sellerPage = await browser.newPage({ baseURL })
   try {
     await signIn(buyerPage, buyer)
-    const catalogueResponse = buyerPage
-      .waitForResponse((response) => {
+    const [catalogueResponse] = await Promise.all([
+      buyerPage.waitForResponse((response) => {
         const url = new URL(response.url())
         return (
-          url.origin === live && url.pathname === '/products' && response.ok()
+          url.origin === live &&
+          url.pathname === '/products' &&
+          url.searchParams.get('search') === 'Dried Pineapple' &&
+          response.request().method() === 'GET' &&
+          response.ok()
         )
-      })
-      .then((response) => response.json())
-    await buyerPage.goto('/products?search=Dried+Pineapple')
-    const catalogue = await catalogueResponse
+      }),
+      buyerPage.goto('/products?search=Dried+Pineapple'),
+    ])
+    const catalogue = await catalogueResponse.json()
     expect(catalogue.items).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: productId })]),
     )

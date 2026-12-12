@@ -166,7 +166,18 @@ test('seller publishes a first listing and fulfills a real customer order', asyn
   expect((await owned()).find((p) => p.id === second).is_active).toBe(false)
 
   const buyer = credentials('buyer', 'Pantry Customer')
-  const buyerHeaders = await headers(request, buyer)
+  const shopper = await browser.newPage({ baseURL: info.project.use.baseURL })
+  await shopper.goto('/register')
+  await expect(shopper.getByLabel('Account role')).toHaveValue('buyer')
+  await shopper.getByLabel('Full name').fill(buyer.name)
+  await shopper.getByLabel('Email address').fill(buyer.email)
+  await shopper.getByLabel('Password', { exact: true }).fill(buyer.password)
+  await shopper.getByRole('button', { name: 'Create account' }).click()
+  await expect(
+    shopper.getByText('Account created. Please log in.'),
+  ).toBeVisible()
+  await login(shopper, buyer)
+  const buyerHeaders = await headers(request, buyer, false)
   const other = await headers(request, credentials('seller', 'Orchard Garden'))
   const fruit = await request.post(api + '/seller/products', {
     headers: other,
@@ -202,7 +213,49 @@ test('seller publishes a first listing and fulfills a real customer order', asyn
     return response.json()
   }
   const order = await purchase([product.id, fruitId])
-  const another = await purchase([product.id])
+  await shopper.goto('/products?search=Clove%20buds')
+  await shopper.locator(`a[href="/products/${product.id}"]`).first().click()
+  await shopper
+    .getByRole('button', { name: 'Add to cart', exact: true })
+    .click()
+  await shopper.getByRole('link', { name: 'View cart', exact: true }).click()
+  await shopper.getByLabel('Quantity', { exact: true }).fill('2')
+  await shopper.getByRole('button', { name: 'Update', exact: true }).click()
+  await expect(shopper.getByText(/Total \(2 packs\).*16.50/)).toBeVisible()
+  await shopper.getByRole('link', { name: 'Proceed to checkout' }).click()
+  for (const [label, value] of [
+    ['Recipient name', buyer.name],
+    ['Phone', '0771234567'],
+    ['Address line 1', '12 Test Road'],
+    ['City', 'Matara'],
+    ['Postal code', '81000'],
+    ['Country', 'Sri Lanka'],
+  ])
+    await shopper.getByLabel(label, { exact: true }).fill(value)
+  const submitted = shopper.waitForResponse(
+    (r) => r.url() === api + '/buyer/orders' && r.request().method() === 'POST',
+  )
+  await shopper.getByRole('button', { name: 'Confirm order' }).click()
+  const receipt = await submitted
+  expect(receipt.status()).toBe(201)
+  const another = await receipt.json()
+  const persisted = await request.get(api + '/buyer/orders/' + another.id, {
+    headers: buyerHeaders,
+  })
+  expect(await persisted.json()).toMatchObject({
+    total_price: '16.50',
+    currency: 'USD',
+    payment_status: 'NOT_PAID',
+    fulfillments: [{ id: another.fulfillments[0].id }],
+  })
+  expect((await owned()).find((p) => p.id === product.id).stock_quantity).toBe(
+    5,
+  )
+  const cleared = await request.get(api + '/buyer/cart', {
+    headers: buyerHeaders,
+  })
+  expect((await cleared.json()).items).toEqual([])
+  await shopper.close()
   const id = order.fulfillments.find(
     (f) => f.seller_id === product.seller_id,
   ).id

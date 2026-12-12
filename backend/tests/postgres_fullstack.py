@@ -171,8 +171,19 @@ def service(command, directory, environment, health_url):
 def run_website(mode):
     frontend = BACKEND.parent / "frontend"
     common = {**tool_environment(), "PYTHONDONTWRITEBYTECODE": "1", "PYTHON_DOTENV_DISABLED": "1"}
+    ci = os.getenv("DRYLEAF_PG_TARGET") == "ci"
+    checked_env = {}
+    port = PORT
+    if ci:
+        from tests.ci_postgres_target import approved_service
+
+        port = approved_service().port
+        keys = ("GITHUB_ACTIONS", "RUNNER_ENVIRONMENT", "RUNNER_OS", "GITHUB_JOB", "GITHUB_RUN_ID",
+                "GITHUB_RUN_ATTEMPT", "DRYLEAF_PG_TARGET", "DRYLEAF_CI_SYSTEM", "DRYLEAF_CI_APP",
+                "DRYLEAF_CI_JWT", "DRYLEAF_SERVICE_ID", "DRYLEAF_SERVICE_PORT", "DRYLEAF_SERVICE_NETWORK")
+        checked_env = {key: os.environ[key] for key in keys}
     api_env = {
-        **common, "DB_HOST": HOST, "DB_PORT": str(PORT), "DB_USER": APP_ROLE, "DB_NAME": DATABASE,
+        **common, **checked_env, "DB_HOST": HOST, "DB_PORT": str(port), "DB_USER": APP_ROLE, "DB_NAME": DATABASE,
         "JWT_SECRET_KEY": credential("jwt.secret"), "CORS_ORIGINS": FRONTEND_URL,
     }
     browser_env = {
@@ -199,9 +210,13 @@ def run_website(mode):
                     if stop.wait(0.25):
                         return 0
                 raise RuntimeError("A DryLeaf server stopped unexpectedly")
+            command = [node, "node_modules/playwright/cli.js", "test", "--config", "playwright.postgres.config.js"]
+            probe_env = {**browser_env, **checked_env}
+            if ci:
+                command.extend(["--reporter=list,junit", "--forbid-only"])
+                probe_env["PLAYWRIGHT_JUNIT_OUTPUT_FILE"] = str(frontend / "ci-browser.xml")
             return subprocess.run(
-                [node, "node_modules/playwright/cli.js", "test", "--config", "playwright.postgres.config.js"],
-                cwd=frontend, env=browser_env,
+                command, cwd=frontend, env=probe_env,
             ).returncode
 
 
