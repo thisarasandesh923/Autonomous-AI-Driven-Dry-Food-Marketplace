@@ -1,0 +1,45 @@
+
+name: DryLeaf CI
+
+on:
+  push:
+    branches:
+      - feature/sprint2-ci
+      - develop/sprint-2
+
+  pull_request:
+    branches:
+      - develop/sprint-2
+
+permissions:
+  contents: read
+
+jobs:
+  initial-check:
+    name: Initial CI Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Display project information
+        run: |
+          echo "Welcome to DryLeaf CI"
+          echo "GitHub Actions is running successfully"
+
+      - name: Inspect repository
+        run: |
+          pwd
+          ls -la
+          git log -1 --oneline
+
+      - name: Verify project structure
+        run: |
+          test -d backend
+          test -d frontend
+          test -d docs
+          echo "DryLeaf project structure is valid"
