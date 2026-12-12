@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: dryleaf-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
 
   # ==========================================
@@ -27,7 +31,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
@@ -54,6 +58,8 @@ jobs:
   # ==========================================
 
   frontend:
+    outputs:
+      dist-sha256: ${{ steps.digest.outputs.sha256 }}
     name: Frontend CI
     needs: initial-check
     runs-on: ubuntu-latest
@@ -65,12 +71,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           cache: 'npm'
@@ -85,13 +91,30 @@ jobs:
         run: npm ci
 
       - name: Run frontend unit tests
-        run: npm test
+        run: npm test -- --reporter=default --reporter=junit --outputFile.junit=ci-frontend.xml
+      - name: Summarize frontend test outcomes
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: python .github/scripts/test_report.py frontend frontend/ci-frontend.xml
 
       - name: Run ESLint
         run: npm run lint
 
       - name: Build frontend
         run: npm run build
+      - name: Fingerprint the production build
+        id: digest
+        run: |
+          test -s dist/index.html
+          echo "sha256=$(find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Upload sanitized test outcomes
+        if: ${{ !cancelled() && hashFiles('ci-reports/*.xml') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: frontend-test-results
+          path: ci-reports/*.xml
+          retention-days: 7
+          if-no-files-found: error
 
   # ==========================================
   # JOB 03 - Backend Continuous Integration
@@ -113,12 +136,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.14'
           cache: 'pip'
@@ -138,10 +161,20 @@ jobs:
         run: python -m pip check
 
       - name: Run backend tests
-        run: python -B -m pytest -q -ra -p no:cacheprovider
+        run: python -B -m pytest -q -ra -p no:cacheprovider --junitxml=ci-backend.xml
+      - name: Summarize backend test outcomes
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: python .github/scripts/test_report.py backend backend/ci-backend.xml
+      - name: Upload sanitized test outcomes
+        if: ${{ !cancelled() && hashFiles('ci-reports/*.xml') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: backend-test-results
+          path: ci-reports/*.xml
+          retention-days: 7
+          if-no-files-found: error
 
-
- 
   # ==========================================
   # JOB 04 - PostgreSQL Service Verification
   # ==========================================
@@ -173,7 +206,7 @@ jobs:
 
     steps:
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.14'
 
@@ -209,3 +242,191 @@ jobs:
                   print("User:", user)
                   print("Server version:", version)
           PY
+
+  postgres:
+    name: PostgreSQL integration
+    needs: initial-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17.11@sha256:996e9dc583ba9f0265a2c75547a9c95fb22c251e394749cab205a0a00e1856a1
+        env:
+          POSTGRES_DB: dryleaf_sprint2_integration
+          POSTGRES_PASSWORD_FILE: /proc/sys/kernel/random/uuid
+          POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=peer
+          POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+        ports:
+          - '127.0.0.1::5432/tcp'
+        options: >-
+          --label dryleaf.ci.job=${{ github.run_id }}-${{ github.run_attempt }}-postgres
+          --tmpfs /var/lib/postgresql/data:rw,size=512m
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d dryleaf_sprint2_integration"
+          --health-interval 3s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+      - run: python -m pip install -r backend/requirements-dev.txt
+      - name: Provision and run PostgreSQL integration
+        working-directory: backend
+        env:
+          DRYLEAF_PG_TARGET: ci
+          DRYLEAF_SERVICE_ID: ${{ job.services.postgres.id }}
+          DRYLEAF_SERVICE_PORT: ${{ job.services.postgres.ports[5432] }}
+          DRYLEAF_SERVICE_NETWORK: ${{ job.services.postgres.network }}
+          PYTHON_DOTENV_DISABLED: '1'
+        run: python -B -m tests.ci_postgres postgres
+      - name: Summarize postgres test outcomes
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: python .github/scripts/test_report.py postgres backend/ci-postgres.xml
+      - name: Upload sanitized test outcomes
+        if: ${{ !cancelled() && hashFiles('ci-reports/*.xml') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: postgres-test-results
+          path: ci-reports/*.xml
+          retention-days: 7
+          if-no-files-found: error
+
+  browser:
+    name: Playwright E2E
+    needs: initial-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:17.11@sha256:996e9dc583ba9f0265a2c75547a9c95fb22c251e394749cab205a0a00e1856a1
+        env:
+          POSTGRES_DB: dryleaf_sprint2_integration
+          POSTGRES_PASSWORD_FILE: /proc/sys/kernel/random/uuid
+          POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=peer
+          POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+        ports:
+          - '127.0.0.1::5432/tcp'
+        options: >-
+          --label dryleaf.ci.job=${{ github.run_id }}-${{ github.run_attempt }}-browser
+          --tmpfs /var/lib/postgresql/data:rw,size=512m
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d dryleaf_sprint2_integration"
+          --health-interval 3s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+      - run: python -m pip install -r backend/requirements-dev.txt
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npx --no-install playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Provision and run Playwright E2E
+        working-directory: backend
+        env:
+          DRYLEAF_PG_TARGET: ci
+          DRYLEAF_SERVICE_ID: ${{ job.services.postgres.id }}
+          DRYLEAF_SERVICE_PORT: ${{ job.services.postgres.ports[5432] }}
+          DRYLEAF_SERVICE_NETWORK: ${{ job.services.postgres.network }}
+          PYTHON_DOTENV_DISABLED: '1'
+        run: python -B -m tests.ci_postgres browser
+      - name: Summarize browser test outcomes
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: python .github/scripts/test_report.py browser frontend/ci-browser.xml
+      - name: Run intercepted mobile cart browser tests
+        working-directory: frontend
+        env:
+          VITE_DATA_MODE: api
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ci-cart.xml
+        run: npx --no-install playwright test cart.spec.js --reporter=list,junit --trace=off --retries=0
+      - name: Summarize cart test outcomes
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: python .github/scripts/test_report.py cart frontend/ci-cart.xml
+      - name: Run standalone demo browser tests
+        working-directory: frontend
+        env:
+          VITE_DATA_MODE: demo
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ci-demo.xml
+        run: npx --no-install playwright test frontend-demo.spec.js --reporter=list,junit --trace=off --retries=0
+      - name: Summarize demo test outcomes
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: python .github/scripts/test_report.py demo frontend/ci-demo.xml
+      - name: Upload sanitized test outcomes
+        if: ${{ !cancelled() && hashFiles('ci-reports/*.xml') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-test-results
+          path: ci-reports/*.xml
+          retention-days: 7
+          if-no-files-found: error
+
+  quality:
+    name: DryLeaf quality gate
+    if: ${{ always() }}
+    needs: [initial-check, frontend, backend, postgres-smoke, postgres, browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require success from every dependency
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | [.key, .value.result] | @tsv' >> "$GITHUB_STEP_SUMMARY"
+          echo "$RESULTS" | jq -e 'length > 0 and all(.[]; .result == "success")'
+
+  delivery:
+    name: Package verified frontend
+    needs: [quality, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Reproduce and check the tested build
+        working-directory: frontend
+        env:
+          EXPECTED: ${{ needs.frontend.outputs.dist-sha256 }}
+        run: |
+          npm ci
+          npm run build
+          test -s dist/index.html
+          actual=$(find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          test "$actual" = "$EXPECTED"
+          mkdir -p ../delivery
+          cp -R dist ../delivery/
+          jq -n --arg commit "$GITHUB_SHA" --arg tree "$actual" --arg node "$(node -v)" \
+            --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            '{commit:$commit, dist_sha256:$tree, node:$node, verified_run:$run}' > ../delivery/build.json
+      - name: Publish verified build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dryleaf-frontend-${{ github.sha }}
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 14
