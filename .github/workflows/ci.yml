@@ -122,6 +122,8 @@ jobs:
 
   backend:
     name: Backend CI
+    outputs:
+      inventory: ${{ steps.report.outputs.inventory }}
     needs: initial-check
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -163,6 +165,7 @@ jobs:
       - name: Run backend tests
         run: python -B -m pytest -q -ra -p no:cacheprovider --junitxml=ci-backend.xml
       - name: Summarize backend test outcomes
+        id: report
         if: ${{ !cancelled() }}
         working-directory: .
         run: python .github/scripts/test_report.py backend backend/ci-backend.xml
@@ -182,82 +185,57 @@ jobs:
   postgres-smoke:
     name: PostgreSQL Service Check
     needs: initial-check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
-
     services:
       postgres:
-        image: postgres:17.11
-
-        env:
-          POSTGRES_USER: dryleaf_ci
-          POSTGRES_PASSWORD: ci_smoke_test_only
-          POSTGRES_DB: dryleaf_ci_smoke
+        image: &postgres-image postgres:17.11@sha256:996e9dc583ba9f0265a2c75547a9c95fb22c251e394749cab205a0a00e1856a1
+        env: &postgres-init
+          POSTGRES_DB: dryleaf_sprint2_integration
+          POSTGRES_PASSWORD_FILE: /proc/sys/kernel/random/uuid
+          POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=peer
           POSTGRES_HOST_AUTH_METHOD: scram-sha-256
-
-        ports:
-          - 5432/tcp
-
+        ports: &postgres-ports
+          - '127.0.0.1::5432/tcp'
         options: >-
-          --health-cmd "pg_isready -U dryleaf_ci -d dryleaf_ci_smoke"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
+          --label dryleaf.ci.job=${{ github.run_id }}-${{ github.run_attempt }}-postgres-smoke
+          --tmpfs /var/lib/postgresql/data:rw,size=512m
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d dryleaf_sprint2_integration"
+          --health-interval 3s --health-timeout 5s --health-retries 30
     steps:
-      - name: Setup Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.14'
-
-      - name: Install PostgreSQL driver
-        run: python -m pip install "psycopg[binary]>=3.2,<4"
-
-      - name: Verify PostgreSQL connection
-        env:
-          PGHOST: 127.0.0.1
-          PGPORT: ${{ job.services.postgres.ports['5432'] }}
-          PGUSER: dryleaf_ci
-          PGPASSWORD: ci_smoke_test_only
-          PGDATABASE: dryleaf_ci_smoke
-
-        run: |
-          python - <<'PY'
-          import psycopg
-
-          with psycopg.connect(connect_timeout=5) as conn:
-              with conn.cursor() as cur:
-                  cur.execute("SELECT current_database(), current_user")
-                  database, user = cur.fetchone()
-
-                  cur.execute("SHOW server_version_num")
-                  version = int(cur.fetchone()[0])
-
-                  assert database == "dryleaf_ci_smoke"
-                  assert user == "dryleaf_ci"
-                  assert version == 170011
-
-                  print("PostgreSQL connection successful")
-                  print("Database:", database)
-                  print("User:", user)
-                  print("Server version:", version)
-          PY
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+      - run: python -m pip install -r backend/requirements-dev.txt
+      - name: Verify PostgreSQL service and restricted credentials
+        working-directory: backend
+        env: &ci-target
+          DRYLEAF_PG_TARGET: ci
+          DRYLEAF_SERVICE_ID: ${{ job.services.postgres.id }}
+          DRYLEAF_SERVICE_PORT: ${{ job.services.postgres.ports['5432'] }}
+          DRYLEAF_SERVICE_NETWORK: ${{ job.services.postgres.network }}
+          PYTHON_DOTENV_DISABLED: '1'
+        run: python -B -m tests.ci_postgres postgres-smoke
 
   postgres:
     name: PostgreSQL integration
+    outputs:
+      inventory: ${{ steps.report.outputs.inventory }}
     needs: initial-check
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:17.11@sha256:996e9dc583ba9f0265a2c75547a9c95fb22c251e394749cab205a0a00e1856a1
-        env:
-          POSTGRES_DB: dryleaf_sprint2_integration
-          POSTGRES_PASSWORD_FILE: /proc/sys/kernel/random/uuid
-          POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=peer
-          POSTGRES_HOST_AUTH_METHOD: scram-sha-256
-        ports:
-          - '127.0.0.1::5432/tcp'
+        image: *postgres-image
+        env: *postgres-init
+        ports: *postgres-ports
         options: >-
           --label dryleaf.ci.job=${{ github.run_id }}-${{ github.run_attempt }}-postgres
           --tmpfs /var/lib/postgresql/data:rw,size=512m
@@ -277,14 +255,10 @@ jobs:
       - run: python -m pip install -r backend/requirements-dev.txt
       - name: Provision and run PostgreSQL integration
         working-directory: backend
-        env:
-          DRYLEAF_PG_TARGET: ci
-          DRYLEAF_SERVICE_ID: ${{ job.services.postgres.id }}
-          DRYLEAF_SERVICE_PORT: ${{ job.services.postgres.ports['5432'] }}
-          DRYLEAF_SERVICE_NETWORK: ${{ job.services.postgres.network }}
-          PYTHON_DOTENV_DISABLED: '1'
+        env: *ci-target
         run: python -B -m tests.ci_postgres postgres
       - name: Summarize postgres test outcomes
+        id: report
         if: ${{ !cancelled() }}
         working-directory: .
         run: python .github/scripts/test_report.py postgres backend/ci-postgres.xml
@@ -304,14 +278,9 @@ jobs:
     timeout-minutes: 35
     services:
       postgres:
-        image: postgres:17.11@sha256:996e9dc583ba9f0265a2c75547a9c95fb22c251e394749cab205a0a00e1856a1
-        env:
-          POSTGRES_DB: dryleaf_sprint2_integration
-          POSTGRES_PASSWORD_FILE: /proc/sys/kernel/random/uuid
-          POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=peer
-          POSTGRES_HOST_AUTH_METHOD: scram-sha-256
-        ports:
-          - '127.0.0.1::5432/tcp'
+        image: *postgres-image
+        env: *postgres-init
+        ports: *postgres-ports
         options: >-
           --label dryleaf.ci.job=${{ github.run_id }}-${{ github.run_attempt }}-browser
           --tmpfs /var/lib/postgresql/data:rw,size=512m
@@ -340,12 +309,7 @@ jobs:
         working-directory: frontend
       - name: Provision and run Playwright E2E
         working-directory: backend
-        env:
-          DRYLEAF_PG_TARGET: ci
-          DRYLEAF_SERVICE_ID: ${{ job.services.postgres.id }}
-          DRYLEAF_SERVICE_PORT: ${{ job.services.postgres.ports['5432'] }}
-          DRYLEAF_SERVICE_NETWORK: ${{ job.services.postgres.network }}
-          PYTHON_DOTENV_DISABLED: '1'
+        env: *ci-target
         run: python -B -m tests.ci_postgres browser
       - name: Summarize browser test outcomes
         if: ${{ !cancelled() }}
@@ -393,6 +357,11 @@ jobs:
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | [.key, .value.result] | @tsv' >> "$GITHUB_STEP_SUMMARY"
           echo "$RESULTS" | jq -e 'length > 0 and all(.[]; .result == "success")'
+      - name: Verify identical backend test selection
+        env:
+          EXPECTED: ${{ needs.backend.outputs.inventory }}
+          ACTUAL: ${{ needs.postgres.outputs.inventory }}
+        run: test -n "$EXPECTED" && test "$EXPECTED" = "$ACTUAL"
 
   delivery:
     name: Package verified frontend

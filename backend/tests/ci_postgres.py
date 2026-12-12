@@ -83,9 +83,11 @@ def provision():
 
 
 def main(mode):
-    if mode not in {"postgres", "browser"} or os.environ.get("GITHUB_JOB") != mode:
+    if mode not in {"postgres-smoke", "postgres", "browser"} or os.environ.get("GITHUB_JOB") != mode:
         raise RuntimeError("Test mode must match the service job")
     provision()
+    if mode == "postgres-smoke":
+        return 0
     if mode == "browser":
         del os.environ["DRYLEAF_CI_ADMIN"]
         return run_website("browser")

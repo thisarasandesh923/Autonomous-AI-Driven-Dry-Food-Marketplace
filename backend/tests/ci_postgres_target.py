@@ -31,7 +31,7 @@ def runner_context():
         or env.get("GITHUB_ACTIONS") != "true"
         or env.get("CI") != "true"
         or env.get("DRYLEAF_PG_TARGET") != "ci"
-        or env.get("GITHUB_JOB") not in {"postgres", "browser"}
+        or env.get("GITHUB_JOB") not in {"postgres-smoke", "postgres", "browser"}
         or not re.fullmatch(r"[0-9]+", env.get("GITHUB_RUN_ID", ""))
         or not re.fullmatch(r"[0-9]+", env.get("GITHUB_RUN_ATTEMPT", ""))
     ):

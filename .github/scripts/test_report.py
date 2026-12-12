@@ -2,6 +2,8 @@
 
 import argparse
 from collections import Counter
+from hashlib import sha256
+import json
 import os
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -50,6 +52,13 @@ def main():
         "test_cart_postgres", "test_final_postgres", "test_orders", "test_seller_products",
     }:
         raise SystemExit("Missing a required PostgreSQL test family")
+    if args.suite in {"backend", "postgres"}:
+        # The basic job collects the whole suite, including its guarded skips.
+        # A different selection in the integration job must fail the gate.
+        inventory = sorted((case.get("classname", ""), case.attrib["name"]) for case in cases)
+        digest = sha256(json.dumps(inventory).encode("utf-8")).hexdigest()
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            print(f"inventory={digest}", file=output)
 
 
 if __name__ == "__main__":
