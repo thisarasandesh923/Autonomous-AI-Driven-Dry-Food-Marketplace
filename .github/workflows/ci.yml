@@ -216,7 +216,7 @@ jobs:
       - name: Verify PostgreSQL connection
         env:
           PGHOST: 127.0.0.1
-          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGPORT: ${{ job.services.postgres.ports['5432'] }}
           PGUSER: dryleaf_ci
           PGPASSWORD: ci_smoke_test_only
           PGDATABASE: dryleaf_ci_smoke
@@ -280,7 +280,7 @@ jobs:
         env:
           DRYLEAF_PG_TARGET: ci
           DRYLEAF_SERVICE_ID: ${{ job.services.postgres.id }}
-          DRYLEAF_SERVICE_PORT: ${{ job.services.postgres.ports[5432] }}
+          DRYLEAF_SERVICE_PORT: ${{ job.services.postgres.ports['5432'] }}
           DRYLEAF_SERVICE_NETWORK: ${{ job.services.postgres.network }}
           PYTHON_DOTENV_DISABLED: '1'
         run: python -B -m tests.ci_postgres postgres
@@ -343,7 +343,7 @@ jobs:
         env:
           DRYLEAF_PG_TARGET: ci
           DRYLEAF_SERVICE_ID: ${{ job.services.postgres.id }}
-          DRYLEAF_SERVICE_PORT: ${{ job.services.postgres.ports[5432] }}
+          DRYLEAF_SERVICE_PORT: ${{ job.services.postgres.ports['5432'] }}
           DRYLEAF_SERVICE_NETWORK: ${{ job.services.postgres.network }}
           PYTHON_DOTENV_DISABLED: '1'
         run: python -B -m tests.ci_postgres browser
