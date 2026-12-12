@@ -92,3 +92,50 @@ jobs:
 
       - name: Build frontend
         run: npm run build
+
+  # ==========================================
+  # JOB 03 - Backend Continuous Integration
+  # ==========================================
+
+  backend:
+    name: Backend CI
+    needs: initial-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      PYTHON_DOTENV_DISABLED: '1'
+      DRYLEAF_FINAL_PG_TESTS: '0'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Display Python and pip versions
+        run: |
+          python --version
+          python -m pip --version
+
+      - name: Install backend dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Verify installed dependencies
+        run: python -m pip check
+
+      - name: Run backend tests
+        run: python -B -m pytest -q -ra -p no:cacheprovider
