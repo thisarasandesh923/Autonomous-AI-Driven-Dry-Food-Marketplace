@@ -139,3 +139,73 @@ jobs:
 
       - name: Run backend tests
         run: python -B -m pytest -q -ra -p no:cacheprovider
+
+
+  # ==========================================
+  # JOB 04 - PostgreSQL Service Verification
+  # ==========================================
+
+  postgres-smoke:
+    name: PostgreSQL Service Check
+    needs: initial-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        image: postgres:17.11
+
+        env:
+          POSTGRES_USER: dryleaf_ci
+          POSTGRES_PASSWORD: ci_smoke_test_only
+          POSTGRES_DB: dryleaf_ci_smoke
+          POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+
+        ports:
+          - 5432/tcp
+
+        options: >-
+          --health-cmd "pg_isready -U dryleaf_ci -d dryleaf_ci_smoke"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: ${{ job.services.postgres.ports[5432] }}
+      PGUSER: dryleaf_ci
+      PGPASSWORD: ci_smoke_test_only
+      PGDATABASE: dryleaf_ci_smoke
+
+    steps:
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+
+      - name: Install PostgreSQL driver
+        run: python -m pip install "psycopg[binary]>=3.2,<4"
+
+      - name: Verify PostgreSQL connection
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+
+          with psycopg.connect(connect_timeout=5) as conn:
+              with conn.cursor() as cur:
+                  cur.execute("SELECT current_database(), current_user")
+                  database, user = cur.fetchone()
+
+                  cur.execute("SHOW server_version_num")
+                  version = int(cur.fetchone()[0])
+
+                  assert database == "dryleaf_ci_smoke"
+                  assert user == "dryleaf_ci"
+                  assert version == 170011
+
+                  print("PostgreSQL connection successful")
+                  print("Database:", database)
+                  print("User:", user)
+                  print("Server version:", version)
+          PY
