@@ -15,6 +15,11 @@ permissions:
   contents: read
 
 jobs:
+
+  # ==========================================
+  # JOB 01 - Initial Project Verification
+  # ==========================================
+
   initial-check:
     name: Initial CI Check
     runs-on: ubuntu-latest
@@ -43,3 +48,47 @@ jobs:
           test -d frontend
           test -d docs
           echo "DryLeaf project structure is valid"
+
+  # ==========================================
+  # JOB 02 - Frontend Continuous Integration
+  # ==========================================
+
+  frontend:
+    name: Frontend CI
+    needs: initial-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Display Node and npm versions
+        run: |
+          node --version
+          npm --version
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run frontend unit tests
+        run: npm test
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Build frontend
+        run: npm run build
