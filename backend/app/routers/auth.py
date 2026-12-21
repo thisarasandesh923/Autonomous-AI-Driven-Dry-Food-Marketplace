@@ -1,5 +1,5 @@
 
-from fastapi import APIRouter, HTTPException, status, Depends
+from fastapi import APIRouter, HTTPException, Response, status, Depends
 from app.core.dependencies import get_current_user
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -72,7 +72,7 @@ def register_user(data: UserRegister):
 
 
 @router.post("/login")
-def login_user(data: UserLogin):
+def login_user(data: UserLogin, response: Response):
 
     email = str(data.email).lower()
 
@@ -93,8 +93,9 @@ def login_user(data: UserLogin):
                 headers={"WWW-Authenticate": "Bearer"}
             )
 
-        # Generate JWT token
-        access_token = create_access_token(user.id)
+        # Bind the JWT to the version read together with the verified hash.
+        access_token = create_access_token(user.id, user.auth_version)
+        response.headers["Cache-Control"] = "no-store"
 
         return {
             "access_token": access_token,

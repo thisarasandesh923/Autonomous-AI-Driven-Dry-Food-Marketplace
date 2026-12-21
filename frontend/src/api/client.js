@@ -2,10 +2,11 @@ const baseUrl = (
   import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
 ).replace(/\/+$/, '')
 export class ApiError extends Error {
-  constructor(status, message, fields = {}) {
+  constructor(status, message, fields = {}, retryAfter = 0) {
     super(message)
     this.status = status
     this.fields = fields
+    this.retryAfter = retryAfter
   }
 }
 async function request(
@@ -73,6 +74,7 @@ async function request(
                 ? 'Access denied.'
                 : 'The request could not be completed. Please try again.'),
       fields,
+      Number(response.headers?.get?.('Retry-After')) || 0,
     )
   }
   return data

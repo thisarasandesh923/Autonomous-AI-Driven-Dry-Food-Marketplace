@@ -1,5 +1,6 @@
 export function Icon({ name, size = 20 }) {
   const paths = {
+    mail: 'M3 5h18v14H3z M3 6l9 7 9-7',
     leaf: 'M12 21V11M12 14C3 15 2 7 3 6c7-1 10 3 9 8ZM12 11C11 3 17 1 21 2c1 7-3 10-9 9ZM5 22h14',
     search: 'M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
     user: 'M4 22c0-10 16-10 16 0M17 6a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z',

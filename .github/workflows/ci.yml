@@ -257,11 +257,17 @@ jobs:
         working-directory: backend
         env: *ci-target
         run: python -B -m tests.ci_postgres postgres
+      - name: Run recovery integration on isolated PostgreSQL and Mailpit
+        working-directory: backend
+        run: |
+          python -B scripts/password_recovery.py start
+          python -B scripts/password_recovery.py migrate-test
+          python -B scripts/recovery_runtime.py ci-recovery
       - name: Summarize postgres test outcomes
         id: report
         if: ${{ !cancelled() }}
         working-directory: .
-        run: python .github/scripts/test_report.py postgres backend/ci-postgres.xml
+        run: python .github/scripts/test_report.py postgres backend/ci-postgres.xml backend/.password-recovery/ci-recovery.xml
       - name: Upload sanitized test outcomes
         if: ${{ !cancelled() && hashFiles('ci-reports/*.xml') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -311,6 +317,14 @@ jobs:
         working-directory: backend
         env: *ci-target
         run: python -B -m tests.ci_postgres browser
+      - name: Exercise recovery in Chromium with local Mailpit
+        working-directory: backend
+        env:
+          PLAYWRIGHT_CHANNEL: chromium
+        run: |
+          python -B scripts/password_recovery.py start
+          python -B scripts/password_recovery.py migrate-test
+          python -B scripts/recovery_runtime.py e2e
       - name: Summarize browser test outcomes
         if: ${{ !cancelled() }}
         working-directory: .

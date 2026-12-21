@@ -1,5 +1,10 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { LoginPage } from '../pages/LoginPage'
+import {
+  ForgotPasswordPage,
+  ResetPasswordPage,
+} from '../pages/PasswordRecoveryPages'
+import { recoveryEnabled } from '../features/auth/passwordRecovery'
 import { HomePage } from '../pages/HomePage'
 import { RegisterPage } from '../pages/RegisterPage'
 import { DashboardPage } from '../pages/DashboardPage'
@@ -34,7 +39,7 @@ const SellerPreviewPage = lazy(
   () => import('../pages/seller/SellerPreviewPage'),
 )
 
-function Routes() {
+function Routes({ passwordUpdated, setPasswordUpdated }) {
   const auth = useAuth()
   const cart = useCart()
   const location = useLocation()
@@ -163,6 +168,7 @@ function Routes() {
         returnTo={returnTo}
         onRegister={async ({ fullName, ...details }) => {
           await auth.register({ name: fullName, ...details })
+          setPasswordUpdated(false)
           setRegistered(true)
           navigate(authHref('/login', returnTo), { replace: true })
         }}
@@ -172,11 +178,13 @@ function Routes() {
   return (
     <>
       <LoginPage
+        passwordUpdated={passwordUpdated}
         registered={registered}
         returnTo={returnTo}
         registrationHref={authHref('/register', returnTo)}
         onLogin={async (credentials) => {
           const user = await auth.login(credentials)
+          setPasswordUpdated(false)
           setRegistered(false)
           navigate(
             (user.role === 'buyer' && returnTo) || dashboardPath(user.role),
@@ -187,12 +195,37 @@ function Routes() {
     </>
   )
 }
+// Session restoration re-keys the buyer cart. Keep recovery state outside that subtree.
+function PublicRoutes() {
+  const auth = useAuth()
+  const path = useLocation().split(/[?#]/)[0].replace(/\/+$/, '')
+  const [passwordUpdated, setPasswordUpdated] = useState(false)
+  if (recoveryEnabled && path === '/forgot-password')
+    return <ForgotPasswordPage />
+  if (recoveryEnabled && path === '/reset-password')
+    return (
+      <ResetPasswordPage
+        onSuccess={() => {
+          auth.logout()
+          setPasswordUpdated(true)
+          navigate('/login', { replace: true })
+        }}
+      />
+    )
+  return (
+    <CartProvider>
+      <Routes
+        passwordUpdated={passwordUpdated}
+        setPasswordUpdated={setPasswordUpdated}
+      />
+    </CartProvider>
+  )
+}
+
 export function App() {
   return (
     <AuthProvider>
-      <CartProvider>
-        <Routes />
-      </CartProvider>
+      <PublicRoutes />
     </AuthProvider>
   )
 }

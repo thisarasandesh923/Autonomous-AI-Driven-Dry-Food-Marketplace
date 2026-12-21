@@ -93,7 +93,9 @@ def main(mode):
         return run_website("browser")
     return subprocess.run(
         [sys.executable, "-B", "-m", "pytest", "-q", "-ra", "-p", "no:cacheprovider",
-         "--junitxml=ci-postgres.xml", "tests"], cwd=BACKEND,
+         "--junitxml=ci-postgres.xml", "tests",
+         # These modules use the separately verified recovery Compose instance in this same job.
+         "--ignore=tests/test_password_recovery.py", "--ignore=tests/test_password_recovery_migration.py"], cwd=BACKEND,
         env={**os.environ, "DRYLEAF_FINAL_PG_TESTS": "1", "PYTHON_DOTENV_DISABLED": "1"},
     ).returncode
 

@@ -5,7 +5,10 @@ import { expect, test } from '@playwright/test'
 
 const live = process.env.DRYLEAF_LIVE_API
 const python = process.env.DRYLEAF_PG_PYTHON
-const origin = 'http://127.0.0.1:55173'
+const origin =
+  process.env.DRYLEAF_PG_TARGET === 'recovery'
+    ? 'http://127.0.0.1:58103'
+    : 'http://127.0.0.1:55173'
 const probeArgs = (mode, id) => [
   '../backend/tests/postgres_fullstack.py',
   '--probe',

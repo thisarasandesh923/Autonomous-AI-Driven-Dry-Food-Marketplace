@@ -15,7 +15,7 @@ from app import main
 from app.core import dependencies
 from app.db import database
 from app.models.user import Base
-from app.routers import auth, buyer, orders, products, seller
+from app.routers import auth, buyer, orders, password_recovery, products, seller
 
 
 def reject_postgres(*_args):
@@ -24,7 +24,7 @@ def reject_postgres(*_args):
 
 @contextmanager
 def sqlite_api():
-    modules = (database, main, dependencies, auth, buyer, orders, products, seller)
+    modules = (database, main, dependencies, auth, buyer, orders, password_recovery, products, seller)
     original = [module.engine for module in modules]
     guarded = set(original)
     for engine in guarded:

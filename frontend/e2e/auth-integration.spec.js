@@ -12,16 +12,15 @@ for (const role of ['buyer', 'seller']) {
     const email = `${role}-${Date.now()}@example.com`
     const password = 'TestPassword123!'
     const requests = []
-    await page.route('http://127.0.0.1:8000/**', (route) => {
+    const api = process.env.VITE_API_URL || 'http://127.0.0.1:8000'
+    await page.route(api + '/**', (route) => {
       const request = route.request()
       requests.push({
         path: new URL(request.url()).pathname,
         headers: request.headers(),
       })
       return route.continue({
-        url: request
-          .url()
-          .replace('http://127.0.0.1:8000', process.env.DRYLEAF_LIVE_API),
+        url: request.url().replace(api, process.env.DRYLEAF_LIVE_API),
       })
     })
     await page.goto('/register')

@@ -25,16 +25,16 @@ def get_current_user(
         raise error
 
     # Verify JWT token
-    user_id = verify_access_token(credentials.credentials)
-
-    if user_id is None:
+    claims = verify_access_token(credentials.credentials)
+    if claims is None:
         raise error
+    user_id, version = claims
 
     # Find user in PostgreSQL
     with Session(engine) as session:
         user = session.get(User, user_id)
 
-        if user is None:
+        if user is None or user.auth_version != version:
             raise error
 
         return {

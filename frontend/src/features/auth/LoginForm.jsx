@@ -4,6 +4,8 @@ import { Input } from '../../components/ui/Input'
 import { PasswordInput } from '../../components/ui/PasswordInput'
 import { FormNotice } from '../../components/ui/FormNotice'
 import { useLoginForm } from './useLoginForm'
+import { Link } from '../../components/Link'
+import { recoveryEnabled } from './passwordRecovery'
 
 export function LoginForm({ onLogin }) {
   const {
@@ -61,6 +63,11 @@ export function LoginForm({ onLogin }) {
             }
           />
         </FormField>
+        {recoveryEnabled && (
+          <Link className="dl-forgot-link" href="/forgot-password">
+            Forgot password?
+          </Link>
+        )}
       </div>
       <Button type="submit" isLoading={isSubmitting} loadingLabel="Signing in…">
         Log in

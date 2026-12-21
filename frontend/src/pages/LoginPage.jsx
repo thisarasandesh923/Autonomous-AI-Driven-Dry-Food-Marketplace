@@ -5,6 +5,7 @@ export function LoginPage({
   onLogin,
   registrationHref = '/register',
   registered,
+  passwordUpdated,
   returnTo,
 }) {
   return (
@@ -20,6 +21,12 @@ export function LoginPage({
           ? 'Sign in to continue to your buyer destination.'
           : 'Sign in to shop, track your purchases or manage your seller listings.'}
       </p>
+      {passwordUpdated && (
+        <p role="status" className="dl-success">
+          Your password has been updated successfully. Please sign in with your
+          new password.
+        </p>
+      )}
       {registered && (
         <p role="status" className="dl-success">
           Account created. Please log in.

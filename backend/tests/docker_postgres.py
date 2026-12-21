@@ -32,7 +32,7 @@ API_PORT, SERVE_FRONTEND_PORT, BROWSER_FRONTEND_PORT = 8000, 5173, 55173
 API_URL = f"http://{target.HOST}:{API_PORT}"
 SERVE_FRONTEND_URL = f"http://{target.HOST}:{SERVE_FRONTEND_PORT}"
 BROWSER_FRONTEND_URL = f"http://{target.HOST}:{BROWSER_FRONTEND_PORT}"
-EXPECTED_TABLES = {
+BASELINE_TABLES = {
     "users",
     "products",
     "cart_items",
@@ -40,6 +40,7 @@ EXPECTED_TABLES = {
     "order_fulfillments",
     "order_items",
 }
+EXPECTED_TABLES = BASELINE_TABLES | {"password_reset_tokens", "auth_rate_limits", "auth_mail_jobs"}
 PS_PROTECT_SCRIPT = target.BACKEND / "scripts" / "protect_docker_postgres_config.ps1"
 
 
@@ -326,7 +327,7 @@ def initialize_schema(database, app_role, password, expected_system_identifier):
                 "WHERE table_schema = 'public'"
             ).fetchall()
         }
-        if existing and existing != EXPECTED_TABLES:
+        if existing and existing not in (BASELINE_TABLES, EXPECTED_TABLES):
             raise RuntimeError(
                 f"Refusing an unexpected existing schema in {database}; no migration was applied."
             )
@@ -337,14 +338,24 @@ def initialize_schema(database, app_role, password, expected_system_identifier):
                 connection.execute(
                     str(CreateTable(User.__table__).compile(dialect=dialect()))
                 )
-            for filename in (
-                "001_create_products_and_cart_items.sql",
-                "002_add_product_availability.sql",
-                "003_create_orders_and_fulfillments.sql",
-            ):
-                path = target.BACKEND / "migrations" / filename
-                with connection.transaction():
-                    connection.execute(path.read_text(encoding="utf-8"))
+        migrations = (
+            "001_create_products_and_cart_items.sql",
+            "002_add_product_availability.sql",
+            "003_create_orders_and_fulfillments.sql",
+            "004_add_password_recovery.sql",
+        )
+        if not existing:
+            pending_migrations = migrations
+        elif existing == BASELINE_TABLES:
+            pending_migrations = migrations[-1:]
+        else:
+            pending_migrations = ()
+        for filename in pending_migrations:
+            path = target.BACKEND / "migrations" / filename
+            with connection.transaction():
+                connection.execute("SET LOCAL lock_timeout = '5s'")
+                connection.execute("SET LOCAL statement_timeout = '30s'")
+                connection.execute(path.read_text(encoding="utf-8"))
 
         connection.execute(
             sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(

@@ -116,7 +116,7 @@ def test_populated_002_upgrade_preserves_rows(approved_postgres):
         conn.execute("INSERT INTO cart_items (buyer_id,product_id,quantity) VALUES (2,1,2)")
         queries = [f"SELECT to_jsonb(row) FROM {table} AS row ORDER BY id" for table in ("users", "products", "cart_items")]
         before = [conn.execute(query).fetchall() for query in queries]
-        target.migrate(conn, migrations=target.MIGRATIONS[2:])
+        target.migrate(conn, migrations=target.MIGRATIONS[2:3])
         assert [conn.execute(query).fetchall() for query in queries] == before
         for table in ("orders", "order_fulfillments", "order_items"):
             assert conn.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
