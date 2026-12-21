@@ -3,8 +3,9 @@ import { execFileSync } from 'node:child_process'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
-const api = 'http://127.0.0.1:58102'
-const web = 'http://127.0.0.1:58103'
+const apiPort = process.env.GITHUB_ACTIONS === 'true' ? 18102 : 58102
+const api = `http://127.0.0.1:${apiPort}`
+const web = `http://127.0.0.1:${apiPort + 1}`
 const inbox = 'http://127.0.0.1:8025/api/v1'
 const resetSubject = 'Reset your DryLeaf password'
 const changedSubject = 'Your DryLeaf password has been changed'

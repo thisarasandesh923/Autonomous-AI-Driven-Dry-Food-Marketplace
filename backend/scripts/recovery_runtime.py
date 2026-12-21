@@ -192,14 +192,22 @@ def service(args, cwd, env, url=None):
 
 
 def run_services(action: str):
-    testing = action not in ("serve", "gmail-demo")
-    api_port = 58102 if testing else 58100
+    api_port = 58100 if action in ("serve", "gmail-demo") else 58102
+    # Keep the hosted recovery pair outside Linux's ephemeral client port
+    # range after the marketplace browser suite has opened many connections.
+    if action == "e2e" and os.getenv("GITHUB_ACTIONS") == "true":
+        api_port = 18102
     web_port = api_port + 1
     api = f"http://{HOST}:{api_port}"
     web = f"http://{HOST}:{web_port}"
+    if api_port == 18102:
+        os.environ.update(PASSWORD_RESET_FRONTEND_ORIGIN=web, CORS_ORIGINS=web)
     for port in (api_port, web_port):
         with socket.socket() as probe:
-            probe.bind((HOST, port))
+            try:
+                probe.bind((HOST, port))
+            except OSError as error:
+                raise setup.SetupError(f"Loopback port {port} unavailable (errno {error.errno}).") from None
     node = shutil.which("node")
     setup.require(node, "Node.js is required.")
     # Bypass Windows version-manager shims so terminate() owns the Vite process itself.
@@ -292,5 +300,7 @@ if __name__ == "__main__":
         print("Recovery services stopped.")
     except setup.SetupError as error:
         sys.exit(str(error))
-    except (OSError, ValueError, setup.psycopg.Error) as error:
+    except OSError as error:
+        sys.exit(f"Recovery runtime OS error (errno {error.errno}). Check service health and permissions.")
+    except (ValueError, setup.psycopg.Error) as error:
         sys.exit(f"Local runtime failed ({type(error).__name__}). Check service health and port availability.")
