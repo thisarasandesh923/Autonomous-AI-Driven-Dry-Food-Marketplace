@@ -28,12 +28,13 @@ MIGRATIONS = (
     "001_create_products_and_cart_items.sql",
     "002_add_product_availability.sql",
     "003_create_orders_and_fulfillments.sql",
+    "004_add_password_recovery.sql",
 )
 
 
 def selected_target():
     target = os.environ.get("DRYLEAF_PG_TARGET", "native")
-    if target not in {"native", "docker", "ci"}:
+    if target not in {"native", "docker", "ci", "recovery"}:
         raise RuntimeError("Unsupported DRYLEAF_PG_TARGET")
     return target
 
@@ -93,6 +94,12 @@ def verify(connection, database, role, expected_identifier):
 
 
 def credential(name):
+    if selected_target() == "recovery":
+        if name != "jwt.secret":
+            raise RuntimeError("Only the isolated test signing key is available.")
+        from scripts.recovery_runtime import test_signing_key
+
+        return test_signing_key()
     if selected_target() == "ci":
         from tests.ci_postgres_target import credential as ci_credential
 
@@ -105,6 +112,12 @@ def credential(name):
 
 
 def connect(*, database=DATABASE, role=APP_ROLE, schema="public", password=None, autocommit=True):
+    if selected_target() == "recovery":
+        from scripts.recovery_runtime import application_connection
+
+        if (database, role, password) != (DATABASE, APP_ROLE, None) or os.getenv("DRYLEAF_RECOVERY_MODE") != "test":
+            raise RuntimeError("Unexpected recovery test role or database.")
+        return application_connection(schema=None if schema == "public" else schema, autocommit=autocommit)
     if selected_target() == "ci":
         from tests.ci_postgres_target import connect as ci_connect
 
@@ -161,11 +174,20 @@ def migrate(connection, *, bootstrap=False, migrations=MIGRATIONS):
             connection.execute(str(CreateTable(User.__table__).compile(dialect=dialect())))
     for filename in migrations:
         with connection.transaction():
+            if filename == MIGRATIONS[-1]:
+                connection.execute("SET LOCAL lock_timeout = '5s'")
+                connection.execute("SET LOCAL statement_timeout = '30s'")
             connection.execute((BACKEND / "migrations" / filename).read_text(encoding="utf-8"))
 
 
 @contextmanager
 def isolated_schema():
+    if selected_target() == "recovery":
+        from scripts.recovery_runtime import temporary_schema
+
+        with temporary_schema(bootstrap=False) as schema:
+            yield schema
+        return
     if selected_target() == "docker":
         from tests.docker_postgres_target import isolated_schema as docker_schema
 

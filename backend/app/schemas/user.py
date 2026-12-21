@@ -1,6 +1,8 @@
 
 from pydantic import BaseModel, EmailStr, Field
-from typing import Literal
+from typing import Annotated, Literal
+
+NewPassword = Annotated[str, Field(min_length=8, max_length=128, repr=False)]
 
 
 class UserRegister(BaseModel):
@@ -8,11 +10,11 @@ class UserRegister(BaseModel):
 
     email: EmailStr
 
-    password: str = Field(min_length=8, max_length=128)
+    password: NewPassword
 
     role: Literal["buyer", "seller"]
 
 
 class UserLogin(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(repr=False)

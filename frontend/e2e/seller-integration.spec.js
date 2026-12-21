@@ -3,12 +3,13 @@ import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
 const liveApi = process.env.DRYLEAF_LIVE_API
+const api = process.env.VITE_API_URL || 'http://127.0.0.1:8000'
 test.skip(!liveApi, 'Requires the disposable tests.live_api FastAPI server.')
 
 test.beforeEach(async ({ page }) => {
-  await page.route('http://127.0.0.1:8000/**', (route) =>
+  await page.route(api + '/**', (route) =>
     route.continue({
-      url: route.request().url().replace('http://127.0.0.1:8000', liveApi),
+      url: route.request().url().replace(api, liveApi),
     }),
   )
 })
@@ -185,7 +186,7 @@ test('real seller API: empty account, owned inventory, refresh and error recover
     page.getByText(/Own revenue|Forecast error|Low stock/),
   ).toHaveCount(0)
   let failing = true
-  await page.route('http://127.0.0.1:8000/seller/dashboard', (route) =>
+  await page.route(api + '/seller/dashboard', (route) =>
     failing
       ? route.fulfill({
           status: 503,

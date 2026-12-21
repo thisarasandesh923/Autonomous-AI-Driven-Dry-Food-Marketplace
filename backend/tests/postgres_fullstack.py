@@ -112,7 +112,8 @@ def verify_database(*, manual=False):
         tables = app.execute(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
         ).fetchall()
-        expected = {"users", "products", "cart_items", "orders", "order_fulfillments", "order_items"}
+        expected = {"users", "products", "cart_items", "orders", "order_fulfillments", "order_items",
+                    "password_reset_tokens", "auth_rate_limits", "auth_mail_jobs"}
         if {name for (name,) in tables} != expected:
             raise RuntimeError("The verified database does not have the complete marketplace schema")
     print(f"Verified PostgreSQL system {cluster_identifier()} at {HOST}:{PORT}, database {DATABASE}, role {APP_ROLE}.", flush=True)
@@ -120,7 +121,8 @@ def verify_database(*, manual=False):
 
 def probe(mode, identifier):
     if mode == "expired-token":
-        print(jwt.encode({"sub": str(identifier), "exp": int(time.time()) - 60}, credential("jwt.secret"), algorithm="HS256"))
+        print(jwt.encode({"sub": str(identifier), "exp": int(time.time()) - 60, "ver": 0},
+                         credential("jwt.secret"), algorithm="HS256"))
         return
     with connect() as conn, conn.transaction():
         if mode == "hold":

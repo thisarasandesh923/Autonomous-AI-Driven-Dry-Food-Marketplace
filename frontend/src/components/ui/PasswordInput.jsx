@@ -1,7 +1,12 @@
 import { useState } from 'react'
 import { Input } from './Input'
 
-export function PasswordInput({ id, disabled, ...props }) {
+export function PasswordInput({
+  id,
+  disabled,
+  toggleLabel = 'password',
+  ...props
+}) {
   const [visible, setVisible] = useState(false)
   return (
     <Input
@@ -15,7 +20,7 @@ export function PasswordInput({ id, disabled, ...props }) {
           type="button"
           onClick={() => setVisible((previous) => !previous)}
           disabled={disabled}
-          aria-label={visible ? 'Hide password' : 'Show password'}
+          aria-label={`${visible ? 'Hide' : 'Show'} ${toggleLabel}`}
           aria-controls={id}
         >
           {visible ? 'Hide' : 'Show'}

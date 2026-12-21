@@ -81,3 +81,8 @@ This addendum records the current `feature/sprint2-marketplace-ux` checkout. It 
 - The full Prettier check still reports 55 untouched baseline frontend files. Cross-member reviews remain outstanding. No application schema/migration or dependency changes, push, or merge were made.
 
 See the [Docker PostgreSQL setup](./DOCKER_POSTGRES_SETUP.md) and [operator commands](../../ORDER_INTEGRATION.md#docker-postgresql-development-and-integration-target). The previous Stage 04E pending action has been completed for this Docker target; broader release readiness and member reviews are still pending.
+
+
+## Gmail recovery
+
+See the [private setup guide](GMAIL_SMTP_SETUP.md) and [local verification record](PASSWORD_RECOVERY_VERIFICATION.md). Gmail delivery awaits fresh credentials and private inbox verification.

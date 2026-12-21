@@ -1438,11 +1438,13 @@
   padding-block: 44px 60px;
 }
 .dl-auth-form {
+  min-width: 0;
   width: 100%;
   max-width: 485px;
   align-self: center;
 }
 .dl-auth h1 {
+  overflow-wrap: anywhere;
   font-size: clamp(38px, 4vw, 58px);
 }
 .dl-intro,
@@ -1458,6 +1460,83 @@
 }
 .dl-account-switch {
   margin-top: 22px;
+}
+.dl-forgot-link,
+.dl-recovery-link {
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+.dl-forgot-link {
+  align-self: flex-end;
+  margin-top: -12px;
+  padding-block: 4px;
+}
+.dl-forgot-link:hover,
+.dl-recovery-link:hover {
+  color: var(--color-primary-hover);
+  text-decoration-thickness: 2px;
+}
+.dl-recovery {
+  overflow-wrap: anywhere;
+}
+.dl-recovery h1:focus {
+  outline: none;
+}
+.dl-recovery form {
+  gap: 0.625rem;
+}
+.dl-recovery form > div > p[aria-live] {
+  min-height: 1.5em;
+}
+.dl-recovery form > div:has(input[name='new_password']) > p[aria-live] {
+  min-height: 3em;
+}
+@media (max-width: 420px), (min-width: 651px) and (max-width: 1040px) {
+  .dl-recovery form > div:has(input[type='email']) > p[aria-live] {
+    min-height: 3em;
+  }
+}
+.dl-recovery .dl-recovery-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.dl-recovery .dl-recovery-actions button:disabled {
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  cursor: default;
+}
+.dl-recovery .dl-recovery-primary {
+  text-align: center;
+  box-sizing: border-box;
+  display: block;
+  background: var(--color-primary);
+  color: white;
+  font-weight: 600;
+  border-radius: var(--radius-control);
+  padding: 16px 20px;
+}
+.dl-recovery .dl-recovery-primary:hover {
+  background: var(--color-primary-hover);
+}
+.dl-recovery .dl-inbox-icon {
+  display: inline-flex;
+  padding: 14px;
+  color: var(--color-primary);
+  background: var(--color-notice-surface);
+  border-radius: 50%;
+  margin-bottom: 18px;
+}
+.dl-recovery button:focus-visible,
+.dl-recovery a:focus-visible,
+.dl-forgot-link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 4px;
 }
 .dl-account-switch a {
   font-weight: 600;
@@ -1612,6 +1691,30 @@
   .dl-nav,
   .dl-footer nav {
     flex-wrap: wrap;
+  }
+}
+
+/* Keep the menu beside the brand on narrow authentication screens. */
+@media (max-width: 389px) {
+  .dl-header:has(+ .dl-auth) .dl-header-row {
+    column-gap: 4px;
+  }
+  .dl-header:has(+ .dl-auth) .dl-button {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 369px) {
+  .dl-header:has(+ .dl-auth) .dl-header-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    row-gap: 0;
+  }
+  .dl-header:has(+ .dl-auth) .dl-menu-button {
+    order: 0;
+  }
+  .dl-header:has(+ .dl-auth) .dl-header-actions {
+    grid-column: 1 / -1;
+    margin-inline: auto;
   }
 }
 

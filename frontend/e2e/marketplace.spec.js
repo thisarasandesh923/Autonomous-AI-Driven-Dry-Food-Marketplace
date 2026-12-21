@@ -202,7 +202,19 @@ test('catalogue network failure can be retried without showing demo data', async
   page,
   request,
 }) => {
-  await login(page, await register(request, 'buyer'))
+  // Login renders the dashboard before the session check finishes. Going
+  // offline earlier would test a failed session restore instead of the catalogue.
+  const account = await register(request, 'buyer')
+  const [session] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url() === live + '/auth/me' &&
+        response.request().method() === 'GET',
+    ),
+    login(page, account),
+  ])
+  expect(session.status()).toBe(200)
+  expect(await session.finished()).toBeNull()
   await page.context().setOffline(true)
   await page.getByRole('link', { name: /Continue shopping/i }).click()
   await expect(page.getByRole('alert')).toContainText('Unable to reach DryLeaf')

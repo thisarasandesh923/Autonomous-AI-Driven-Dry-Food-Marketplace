@@ -12,9 +12,9 @@ import xml.etree.ElementTree as ET
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suite", choices=["backend", "frontend", "postgres", "browser", "demo", "cart"])
-    parser.add_argument("raw", type=Path)
+    parser.add_argument("raw", type=Path, nargs="+")
     args = parser.parse_args()
-    cases = ET.parse(args.raw).findall(".//testcase")
+    cases = [case for path in args.raw for case in ET.parse(path).findall(".//testcase")]
     counts = Counter()
     postgres = Counter()
     safe = ET.Element("testsuite", name=args.suite)

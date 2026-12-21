@@ -22,7 +22,8 @@ test('buyer adds a product and reviews cart and checkout on a phone', async ({
     is_active: true,
   }
   let quantity = 0
-  await page.route('http://127.0.0.1:8000/**', async (route) => {
+  const api = process.env.VITE_API_URL || 'http://127.0.0.1:8000'
+  await page.route(api + '/**', async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
     expect(request.headers().authorization).toBe('Bearer isolated-cart-session')

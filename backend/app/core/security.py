@@ -8,7 +8,8 @@ from dotenv import load_dotenv
 from pwdlib import PasswordHash
 
 # Load environment variables
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+if not os.getenv("DRYLEAF_RECOVERY_MODE"):
+    load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 ALGORITHM = "HS256"
@@ -30,14 +31,15 @@ def verify_password(plain_password: str, hashed_password: str):
 
 
 # Generate JWT access token
-def create_access_token(user_id: int):
+def create_access_token(user_id: int, auth_version: int = 0) -> str:
     expire = datetime.now(timezone.utc) + timedelta(
         minutes=ACCESS_TOKEN_EXPIRE_MINUTES
     )
 
     payload = {
         "sub": str(user_id),
-        "exp": expire
+        "exp": expire,
+        "ver": auth_version,
     }
 
     return jwt.encode(
@@ -48,20 +50,24 @@ def create_access_token(user_id: int):
 
 
 # Verify JWT access token
-def verify_access_token(token: str):
+def verify_access_token(token: str) -> tuple[int, int] | None:
     try:
         payload = jwt.decode(
             token,
             JWT_SECRET_KEY,
-            algorithms=[ALGORITHM]
+            algorithms=[ALGORITHM],
+            options={"require": ["sub", "exp", "ver"]},
         )
 
         user_id = payload.get("sub")
 
-        if not isinstance(user_id, str) or not user_id.isdecimal():
+        version = payload["ver"]
+        if (not isinstance(user_id, str) or not user_id.isascii() or not user_id.isdecimal()
+                or len(user_id) > 10 or not 1 <= int(user_id) <= 2_147_483_647
+                or type(version) is not int or version < 0 or type(payload["exp"]) is not int):
             return None
 
-        return int(user_id)
+        return int(user_id), version
 
-    except jwt.InvalidTokenError:
+    except (jwt.InvalidTokenError, TypeError, ValueError, OverflowError):
         return None

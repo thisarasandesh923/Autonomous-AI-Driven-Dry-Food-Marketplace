@@ -3,6 +3,13 @@
  * @returns {{email?: string, password?: string}}
  */
 export function validateLogin({ email, password }) {
+  const errors = validateEmail(email)
+  // Login accepts existing passwords without imposing registration rules.
+  if (!password) errors.password = 'Enter your password.'
+  return errors
+}
+
+export function validateEmail(email) {
   const errors = {}
 
   if (!email.trim()) {
@@ -11,11 +18,12 @@ export function validateLogin({ email, password }) {
     errors.email = 'Enter a valid email address, such as you@example.com.'
   }
 
-  // Login must accept existing passwords without imposing registration rules.
-  // Passwords are deliberately never trimmed or stored outside component state.
-  if (!password) errors.password = 'Enter your password.'
-
   return errors
+}
+
+export function passwordError(password) {
+  const count = Array.from(password).length
+  if (count < 8 || count > 128) return 'Use between 8 and 128 characters.'
 }
 
 /**
@@ -33,8 +41,8 @@ export function validateRegistration({
   if (fullName.trim().length > 100)
     errors.fullName = 'Use at most 100 characters.'
   Object.assign(errors, validateLogin({ email, password }))
-  if (password && (password.length < 8 || password.length > 128))
-    errors.password = 'Use between 8 and 128 characters.'
+  if (password && passwordError(password))
+    errors.password = passwordError(password)
   if (!['buyer', 'seller'].includes(role))
     errors.role = 'Choose buyer or seller.'
   return errors

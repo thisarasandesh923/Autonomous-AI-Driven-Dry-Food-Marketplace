@@ -3,9 +3,10 @@
 import atexit
 import os
 import secrets
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from sqlalchemy import URL, create_engine, event
 
@@ -15,7 +16,7 @@ from app import main
 from app.core import dependencies
 from app.db import database
 from app.models.user import Base
-from app.routers import auth, buyer, orders, products, seller
+from app.routers import auth, buyer, orders, password_recovery, products, seller
 
 
 def reject_postgres(*_args):
@@ -24,13 +25,16 @@ def reject_postgres(*_args):
 
 @contextmanager
 def sqlite_api():
-    modules = (database, main, dependencies, auth, buyer, orders, products, seller)
+    modules = (database, main, dependencies, auth, buyer, orders, password_recovery, products, seller)
     original = [module.engine for module in modules]
-    guarded = set(original)
-    for engine in guarded:
-        event.listen(engine, "do_connect", reject_postgres)
-        event.listen(engine, "checkout", reject_postgres)
-    try:
+    with ExitStack() as guards:
+        for engine in set(original):
+            # Block before pool checkout, even when an application do_connect
+            # listener raises or supplies a connection before other listeners run.
+            guards.enter_context(patch.object(engine, "raw_connection", reject_postgres))
+            for name in ("do_connect", "checkout"):
+                event.listen(engine, name, reject_postgres)
+                guards.callback(event.remove, engine, name, reject_postgres)
         with TemporaryDirectory(prefix="dryleaf-integration-") as directory:
             local = create_engine(URL.create("sqlite", database=str(Path(directory) / "fixture.sqlite")))
 
@@ -48,10 +52,6 @@ def sqlite_api():
                 for module, engine in zip(modules, original, strict=True):
                     module.engine = engine
                 local.dispose()
-    finally:
-        for engine in guarded:
-            event.remove(engine, "do_connect", reject_postgres)
-            event.remove(engine, "checkout", reject_postgres)
 
 
 def __getattr__(name):
